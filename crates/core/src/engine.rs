@@ -4,8 +4,8 @@
 //! `skipOnVariables: true`). Options and values travel as one JSON object, as they do in `t(key, opts)`.
 //!
 //! Built-in formats (`number`, `currency`, `datetime`, `relativetime`, `list`) need `Intl`; they go
-//! through [`Formats`], and with [`NoFormats`] a value is left as it is (as i18next leaves a value
-//! whose format throws).
+//! through [`Formats`]: [`crate::intl::Intl`] formats them on ICU4X, and with [`NoFormats`] a value is
+//! left as it is (as i18next leaves a value whose format throws).
 
 use crate::lang::{format_code, resolve_hierarchy};
 use crate::options::{FallbackLng, I18nOptions};
@@ -175,6 +175,11 @@ fn find_value<'a>(data: &'a Value, key: &str, key_separator: Option<&str>) -> Op
         Some(v) if !v.is_null() => Some(v),
         _ => deep_find(data, key, key_separator),
     }
+}
+
+/// A format's `locale`, else its `lng`, where it is a non-empty string.
+fn locale_in(o: Option<&Opts>) -> Option<&str> {
+    o.and_then(|o| o.get("locale").or_else(|| o.get("lng"))).and_then(Value::as_str).filter(|l| !l.is_empty())
 }
 
 /// i18next's `parseFormatStr` options for the built-in formats.
@@ -464,12 +469,14 @@ impl Engine {
             formats.push(f);
             i += 1;
         }
+        let key = options.get("interpolationkey").and_then(Value::as_str).unwrap_or_default();
+        let params = options.get("formatParams").and_then(|p| p.get(key)).and_then(Value::as_object);
+        let l = locale_in(params).or_else(|| locale_in(Some(options))).unwrap_or(lng).to_string();
         formats.into_iter().fold(value, |mem, f| {
             let (name, mut fopts) = parse_format(&f);
-            for (k, v) in options {
+            for (k, v) in options.iter().chain(params.into_iter().flatten()) {
                 fopts.insert(k.clone(), v.clone());
             }
-            let l = fopts.get("locale").or_else(|| fopts.get("lng")).and_then(Value::as_str).map_or_else(|| lng.to_string(), str::to_string);
             self.formats.format(&name, &mem, &l, &fopts).unwrap_or(mem)
         })
     }

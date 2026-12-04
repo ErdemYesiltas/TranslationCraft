@@ -1,3 +1,4 @@
+process.env.TZ = 'UTC';
 import i18next from 'i18next';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -32,7 +33,7 @@ function initOf(raw = {}, source) {
   };
 }
 
-const out = cases.map((c) => {
+const run = (cases) => cases.map((c) => {
   const ns = [...new Set(c.files.map((f) => f.ns))];
   const engine = i18next.createInstance();
   void engine.init({ ...initOf(c.options, c.source), ns, defaultNS: ns[0] ?? 'translation', debug: false });
@@ -54,5 +55,8 @@ const roundtrip = JSON.parse(readFileSync(new URL('roundtrip.json', dir), 'utf8'
 });
 writeFileSync(new URL('roundtrip.expected.json', dir), JSON.stringify(roundtrip, null, 2) + '\n');
 
+const out = run(cases);
 writeFileSync(new URL('expected.json', dir), JSON.stringify(out, null, 2) + '\n');
-console.log(`${roundtrip.length} files, ${out.length} cases, ${out.reduce((n, c) => n + c.calls.length, 0)} calls`);
+const formats = run(JSON.parse(readFileSync(new URL('formats.json', dir), 'utf8')));
+writeFileSync(new URL('formats.expected.json', dir), JSON.stringify(formats, null, 2) + '\n');
+console.log(`${roundtrip.length} files, ${out.length} cases, ${out.reduce((n, c) => n + c.calls.length, 0)} calls, ${formats[0].calls.length} format calls`);

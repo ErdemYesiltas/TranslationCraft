@@ -52,6 +52,9 @@
 	Problem	Sorun
 	Extra	Fazla
 	System language	Sistem dili
+	No context	Bağlam yok
+	a, b, c	a, b, c
+	YYYY-MM-DD	YYYY-AA-GG
 	Interface language	Arayüz dili
 @plural	{n} file unsaved|{n} files unsaved	{n} dosya kaydedilmedi|{n} dosya kaydedilmedi
 @plural	{n} file left out|{n} files left out	{n} dosya dışarıda kaldı|{n} dosya dışarıda kaldı

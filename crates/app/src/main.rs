@@ -2,6 +2,7 @@ mod commands;
 mod doc;
 mod history;
 mod prefs;
+mod preview;
 mod rows;
 mod words;
 
@@ -39,8 +40,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use translationcraft_core::checks::{Kind, Problem};
 use translationcraft_core::engine::Engine;
+use translationcraft_core::intl::{Intl, language_name};
 use translationcraft_core::lang::{format_code, is_language};
-use translationcraft_core::plurals::{Category, select};
+use translationcraft_core::plurals::select;
 use translationcraft_core::project::{View, add_key, add_language, delete_key, engine_of, id_of, set_source, set_text, split_id, toggle_identical};
 use translationcraft_core::status::{Status, is_identical, problems_of, source_text};
 use words::Words;
@@ -107,6 +109,7 @@ struct State {
     language_error: Option<craft::ui::runtime::env::Label>,
     cache: Cache,
     engine: Option<(u64, Engine)>,
+    inputs: preview::Inputs,
     message: Option<Message>,
     pick: Option<PickId>,
     open_asked: bool,
@@ -353,6 +356,7 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
         }
         Text::new(w.languages.clone()).role(TypeRole::SectionCaption).show(ui);
         let items = keyed(langs, |l: &rows::LangRow| l.code.clone());
+        let widest = langs.iter().map(|l| l.code.clone()).max_by_key(|c| c.chars().count()).unwrap_or_default();
         List::<String>::new(w.languages.clone()).select(SelectMode::Single).sizing(Sizing::Fill).selection(Bind::bound(&mut s.languages)).show_items(
             ui,
             &items,
@@ -363,7 +367,7 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
                     Some(l) => w.done.fill(&[("percent", &l.counts.done().to_string())]).into(),
                     None => String::new().into(),
                 };
-                ListRow::new(code.clone()).trailing(trailing)
+                ListRow::new(language_name(code, code).unwrap_or_else(|| code.clone())).lead_text(code.clone(), widest.clone()).trailing(trailing)
             },
         );
     });
@@ -445,25 +449,38 @@ fn problem_text(w: &Words, p: &Problem) -> String {
     }
 }
 
-/// A count that reads as `category` in `lng`, for the preview of a plural form.
-fn sample_count(lng: &str, category: Category, ordinal: bool) -> f64 {
-    (0..200).map(f64::from).find(|n| select(lng, *n, ordinal) == category).unwrap_or(1.0)
-}
-
-fn preview(view: &View, engine: &Engine, lng: &str, id: &str) -> String {
-    let (ns, key) = split_id(id);
-    let mut values = translationcraft_core::engine::Opts::new();
-    let key = match view.plurals.form(id) {
-        Some(p) => {
-            values.insert("count".into(), sample_count(lng, p.category, p.ordinal).into());
-            if p.ordinal {
-                values.insert("ordinal".into(), true.into());
+fn preview_inputs(ui: &mut craft::egui::Ui, w: &Words, plan: &preview::Plan, inputs: &mut preview::Inputs) {
+    if !plan.contexts.is_empty() {
+        let mut entries = vec![Entry::new(String::new(), w.no_context.clone())];
+        entries.extend(plan.contexts.iter().map(|c| Entry::new(c.clone(), c.clone())));
+        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+            Text::new("context").role(TypeRole::Mono).show(ui);
+            Select::new("context", Bind::bound(&mut inputs.context), &entries).show(ui);
+        });
+    }
+    if let Some(p) = &plan.plural {
+        let category = select(&inputs.lng, inputs.count.trim().parse().unwrap_or(f64::NAN), p.ordinal);
+        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+            Text::new("count").role(TypeRole::Mono).show(ui);
+            TextField::new("count", Bind::bound(&mut inputs.count)).show(ui);
+            Text::new(format!("{category:?}").to_lowercase()).shade(craft::ui::display::Shade::Muted).show(ui);
+        });
+    }
+    for v in &plan.vars {
+        let hint = match v.format.as_deref() {
+            Some("list") => w.list_hint.clone(),
+            Some("datetime") => w.date_hint.clone(),
+            Some("number" | "currency" | "relativetime") => "1234.5".into(),
+            _ => format!("{{{}}}", v.name).into(),
+        };
+        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+            Text::new(v.name.clone()).role(TypeRole::Mono).show(ui);
+            TextField::new(v.name.clone(), Bind::bound(inputs.values.entry(v.name.clone()).or_default())).placeholder(hint.clone()).show(ui);
+            if let Some(f) = &v.format {
+                Text::new(f.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
             }
-            split_id(&p.base).1.to_string()
-        }
-        None => key.to_string(),
-    };
-    engine.render(lng, ns, &key, &values)
+        });
+    }
 }
 
 fn new_key_form(ui: &mut craft::egui::Ui, s: &mut State) {
@@ -537,8 +554,13 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
     }
     let revision = doc.revision();
     if s.engine.as_ref().is_none_or(|(r, _)| *r != revision) {
-        s.engine = Some((revision, engine_of(doc.project())));
+        s.engine = Some((revision, engine_of(doc.project()).with_formats(Box::new(Intl))));
     }
+    let plan = preview::plan_of(doc.view(), &id);
+    if s.inputs.id != id || s.inputs.lng != lng {
+        s.inputs = preview::inputs_for(&plan, &lng, &id);
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
     let mut edited = false;
     let mut toggle = false;
     let mut delete = false;
@@ -561,7 +583,8 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
             }
             if let Some((_, engine)) = &s.engine {
                 Text::new(w.preview.clone()).role(TypeRole::SectionCaption).show(ui);
-                Text::new(preview(view, engine, &lng, &id)).show(ui);
+                Text::new(preview::render(view, engine, &plan, &s.inputs, now)).show(ui);
+                preview_inputs(ui, &w, &plan, &mut s.inputs);
             }
             if !is_source {
                 let mut on = is_identical(view, &lng, &id);

@@ -1,5 +1,6 @@
 pub mod checks;
 pub mod engine;
+pub mod intl;
 pub mod lang;
 pub mod layout;
 pub mod markup;

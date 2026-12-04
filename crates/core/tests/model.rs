@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use translationcraft_core::checks::{Checker, Kind, Mark, NestedKey, Problem};
 use translationcraft_core::engine::{Engine, Opts, chains_of};
+use translationcraft_core::intl::Intl;
 use translationcraft_core::lang::is_language;
 use translationcraft_core::layout::{language_of, namespaces_of, template_of};
 use translationcraft_core::markup::{Node, Tag, has_markup, parse_markup};
@@ -457,14 +458,12 @@ fn formats_are_read_off_each_interpolation() {
 }
 
 #[test]
-#[ignore = "built-in formats (Intl number/currency/datetime/list) are not ported yet"]
 fn formats_are_formatted_as_i18next_does() {
     let text = "Paid {{amount, currency(EUR)}} on {{when, datetime}} for {{- who}} ({{n, number(minimumFractionDigits: 2)}})";
-    let e = engine_of(&open(&files_of(&[("en.json", json!({ "paid": text, "names": "{{list, list}}" }))])));
-    assert_eq!(
-        render(&e, "en", "translation", "paid", json!({ "amount": 9.5, "when": "2026-01-02T12:00:00Z", "who": "<b>Ada</b>", "n": 3 })),
-        "Paid €9.50 on 1/2/2026 for <b>Ada</b> (3.00)"
-    );
+    let e = engine_of(&open(&files_of(&[("en.json", json!({ "paid": text, "names": "{{list, list}}" }))]))).with_formats(Box::new(Intl));
+    let paid = |when: Value| render(&e, "en", "translation", "paid", json!({ "amount": 9.5, "when": when, "who": "<b>Ada</b>", "n": 3 }));
+    assert_eq!(paid(json!(1_767_355_200_000_i64)), "Paid €9.50 on 1/2/2026 for <b>Ada</b> (3.00)");
+    assert_eq!(paid(json!("2026-01-02T12:00:00Z")), "Paid €9.50 on 2026-01-02T12:00:00Z for <b>Ada</b> (3.00)", "Intl throws on a string date");
     assert_eq!(render(&e, "en", "translation", "names", json!({ "list": ["A", "B", "C"] })), "A, B, and C");
 }
 

@@ -38,6 +38,9 @@ craft::ui::words! {
         language_bad: "language.bad" = "Not a language code.";
         language_taken: "language.taken" = "This language is already here.";
         make_source: "language.makeSource" = "Make source language";
+        no_context: "preview.noContext" = "No context";
+        list_hint: "preview.listHint" = "a, b, c";
+        date_hint: "preview.dateHint" = "YYYY-MM-DD";
         system: "settings.system" = "System language";
         interface: "settings.interface" = "Interface language";
         done: template "editor.done" = "{percent}% done";

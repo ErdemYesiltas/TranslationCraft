@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use translationcraft_core::engine::Engine;
+use translationcraft_core::intl::Intl;
 use translationcraft_core::lang::resolve_hierarchy;
 use translationcraft_core::options::{FallbackLng, I18nOptions};
 
@@ -59,6 +60,40 @@ fn renders_as_i18next_does() {
         }
     }
     assert!(wrong.is_empty(), "{} of {total} differ from i18next:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn formats_as_intl_does() {
+    let (cases, expected) = (load("formats.json"), load("formats.expected.json"));
+    let known = std::fs::read_to_string(format!("{}/tests/oracle/formats.known.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let known: Vec<&str> = known.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    assert_eq!(cases.len(), expected.len(), "formats.expected.json is stale: run `npm run oracle` in oracle/");
+    let mut wrong = Vec::new();
+    let mut fixed = Vec::new();
+    let mut total = 0;
+    for (c, e) in cases.iter().zip(&expected) {
+        let files = c["files"].as_array().unwrap();
+        let mut engine = Engine::new(&I18nOptions::read(c.get("options")), s(&c["source"]), vec!["translation".into()]).with_formats(Box::new(Intl));
+        for f in files {
+            engine.add(s(&f["lng"]), s(&f["ns"]), f["table"].as_object().unwrap());
+        }
+        let calls = c["calls"].as_array().unwrap();
+        assert_eq!(calls.len(), e["calls"].as_array().unwrap().len(), "formats.expected.json is stale");
+        for (call, want) in calls.iter().zip(e["calls"].as_array().unwrap()) {
+            total += 1;
+            let values = call["values"].as_object().cloned().unwrap_or_default();
+            let got = engine.render(s(&call["lng"]), s(&call["ns"]), s(&call["key"]), &values);
+            let id = format!("{} {} {}", s(&call["lng"]), s(&call["key"]), Value::Object(values));
+            let is_known = known.contains(&id.as_str());
+            if got != s(want) && !is_known {
+                wrong.push(format!("{id} → {got:?}, Intl {want:?}"));
+            } else if got == s(want) && is_known {
+                fixed.push(id);
+            }
+        }
+    }
+    assert!(fixed.is_empty(), "now formatted as Intl does; take these out of formats.known.txt:\n{}", fixed.join("\n"));
+    assert!(wrong.is_empty(), "{} of {total} differ from Intl:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 #[test]

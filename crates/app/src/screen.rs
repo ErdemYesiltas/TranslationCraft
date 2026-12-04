@@ -8,7 +8,10 @@ use std::rc::Rc;
 fn project(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("translationcraft-screen-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    for (lng, text) in [("en", r#"{"hello":"Hello {{name}}","bye":"Bye"}"#), ("tr", r#"{"hello":"Merhaba"}"#)] {
+    for (lng, text) in [
+        ("en", r#"{"hello":"Hello {{name}}","bye":"Bye","paid":"Paid {{amount, currency(EUR)}}"}"#),
+        ("tr", r#"{"hello":"Merhaba","paid":"Ödenen {{amount, currency(EUR)}}"}"#),
+    ] {
         let folder = dir.join("locales").join(lng);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("common.json"), text).unwrap();
@@ -108,4 +111,15 @@ fn the_picked_language_can_become_the_source() {
     let button = f.by_label("Make source language").expect("the source button");
     f.click(&button).settle();
     assert_eq!(state.borrow().doc.as_ref().map(|d| d.view().source.clone()).as_deref(), Some("tr"));
+}
+
+#[test]
+fn the_preview_formats_a_sample_and_then_the_typed_value() {
+    let (mut f, _) = app("preview");
+    let row = f.by_label("paid").expect("the paid row");
+    f.click(&row).settle();
+    assert!(shows(&f, "Ödenen €1.234,50"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    let amount = f.by_label("amount").expect("the amount box");
+    f.click(&amount).frame(vec![Event::Text("9.5".into())]).settle();
+    assert!(shows(&f, "Ödenen €9,50"));
 }
