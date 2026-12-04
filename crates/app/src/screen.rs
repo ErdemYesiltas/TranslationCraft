@@ -149,6 +149,19 @@ fn the_preview_reads_tags_as_styles() {
     assert!(shows(&f, "RTP değeri {v}"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
 }
 
+#[test]
+fn a_text_off_the_glossary_says_which_word_to_use() {
+    let dir = folder("glossary", &[("en", r#"{"won":"You won FREE SPINS"}"#), ("tr", r#"{"won":"ÜCRETSİZ DÖNÜŞ kazandınız"}"#)]);
+    std::fs::create_dir_all(dir.join("translationcraft/glossary")).unwrap();
+    std::fs::write(dir.join("translationcraft/glossary/tr.tsv"), "Free Spins\tFREESPİN\n").unwrap();
+    let (mut f, state) = app_at(dir);
+    assert_eq!(state.borrow().doc.as_ref().map(|d| d.project().guide.glossary("tr").len()), Some(1));
+    assert!(shows(&f, "Translation guide: 1 term"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    let row = f.by_label("won").expect("the won row");
+    f.click(&row).settle();
+    assert!(shows(&f, "Not in the glossary's words: Free Spins → FREESPİN."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+}
+
 /// Settles until the AI job is done: it runs on a thread of its own.
 fn until_done(fixture: &mut Fixture, state: &Rc<RefCell<State>>) {
     let start = Instant::now();
@@ -290,6 +303,13 @@ fn snapshot_png() {
             ),
         ],
     );
+    std::fs::create_dir_all(dir.join("translationcraft/glossary")).unwrap();
+    std::fs::write(dir.join("translationcraft/SKILL.md"), "Address the player formally.").unwrap();
+    std::fs::write(
+        dir.join("translationcraft/glossary/tr.tsv"),
+        "Super Freespin Buy\tSÜPER FREESPİN SATIN AL\tThe button's name\nRTP\tRTP\nitems\töğe\n",
+    )
+    .unwrap();
     if std::env::var("SNAP_MANY").is_ok() {
         for lng in
             ["de", "fr", "es", "it", "pt-BR", "ru", "ja", "ko", "zh-CN", "ar", "pl", "nl", "sv", "fi", "da", "cs", "el", "hu", "ro", "uk", "id", "th"]

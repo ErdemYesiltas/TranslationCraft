@@ -5,6 +5,7 @@
 
 use crate::checks::Checker;
 use crate::engine::{Engine, chains_of};
+use crate::guide::{Guide, read_guide};
 use crate::layout::{language_of, namespaces_of, path_for, template_of};
 use crate::options::I18nOptions;
 use crate::plurals::{Category, Plurals, categories_of, contexts_of, form_key};
@@ -39,6 +40,8 @@ pub struct Project {
     pub identical: Vec<(String, Vec<String>)>,
     /// The i18next options its app uses: separators, interpolation, fallbacks.
     pub options: I18nOptions,
+    /// The style and glossaries the translations follow.
+    pub guide: Arc<Guide>,
 }
 
 pub fn id_of(ns: &str, key: &str) -> String {
@@ -165,7 +168,7 @@ pub fn open_project(input: &[(String, String)], fallback_name: &str) -> (Project
         Some(r) if roots.len() == 1 && !r.is_empty() => (*r).to_string(),
         _ => fallback_name.to_string(),
     };
-    (Project { name, source, files, identical, options }, skipped)
+    (Project { name, source, files, identical, options, guide: Arc::new(read_guide(input)) }, skipped)
 }
 
 /// The project's texts loaded into an i18next engine, as an app would load them.
@@ -204,6 +207,7 @@ pub struct View {
     pub chains: HashMap<String, Vec<String>>,
     pub identical: Vec<(String, Vec<String>)>,
     pub checker: Arc<Checker>,
+    pub guide: Arc<Guide>,
 }
 
 impl View {
@@ -281,7 +285,20 @@ pub fn view_of(project: &Project, checker: Option<Arc<Checker>>) -> Result<View,
     }
     let contexts = if icu { Vec::new() } else { contexts_of(&source_ids, &plurals, &project.options.context_separator) };
     let chains = chains_of(&languages, &source, &project.options);
-    Ok(View { source, languages, namespaces, values, ids, expected, plurals, contexts, chains, identical: project.identical.clone(), checker })
+    Ok(View {
+        source,
+        languages,
+        namespaces,
+        values,
+        ids,
+        expected,
+        plurals,
+        contexts,
+        chains,
+        identical: project.identical.clone(),
+        checker,
+        guide: project.guide.clone(),
+    })
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────────────────────────

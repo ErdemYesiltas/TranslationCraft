@@ -18,6 +18,8 @@ pub struct Item {
     /// The marks and tags the translation must carry unchanged.
     pub keep: Vec<String>,
     pub note: Option<String>,
+    /// The glossary's words for the source terms the text holds: source term, then its words.
+    pub terms: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,7 +96,8 @@ pub fn items_for(view: &View, lng: &str, ids: &[String]) -> Vec<Item> {
             if let Some((_, c)) = context_in(&view.contexts, &view.plurals, id, sep) {
                 notes.push(format!("context \"{c}\""));
             }
-            Some(Item { id: id.clone(), source: source.to_string(), keep, note: (!notes.is_empty()).then(|| notes.join("; ")) })
+            let terms = view.guide.terms_in(lng, source).into_iter().map(|t| (t.source.clone(), t.target())).collect();
+            Some(Item { id: id.clone(), source: source.to_string(), keep, note: (!notes.is_empty()).then(|| notes.join("; ")), terms })
         })
         .collect()
 }
@@ -118,7 +121,7 @@ fn language(code: &str) -> String {
     }
 }
 
-pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, String)], icu: bool) -> String {
+pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, String)], icu: bool, style: &str) -> String {
     let list: Vec<Value> = items
         .iter()
         .enumerate()
@@ -132,6 +135,10 @@ pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, 
             }
             if let Some(note) = &it.note {
                 o.insert("note".into(), json!(note));
+            }
+            if !it.terms.is_empty() {
+                let terms: Map<String, Value> = it.terms.iter().map(|(s, t)| (s.clone(), json!(t))).collect();
+                o.insert("terms".into(), Value::Object(terms));
             }
             Value::Object(o)
         })
@@ -157,6 +164,21 @@ pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, 
              inside a case's braces, and keep # in it. A note naming a plural's cases means: write exactly those cases \
              for the target language, each in its own words.\n",
         );
+    }
+    if items.iter().any(|it| !it.terms.is_empty()) {
+        p.push_str(&format!(
+            "- \"terms\" maps a source term in the text to the project's word for it in {}: use that word, inflected as \
+             the sentence needs. \" / \" separates words that are all right.\n",
+            language(lng)
+        ));
+    }
+    if !style.is_empty() {
+        p.push_str(
+            "- Follow the project's translation guide below. Where it and these rules disagree on placeholders, tags or \
+             the reply format, these rules win.\n<guide>\n",
+        );
+        p.push_str(style);
+        p.push_str("\n</guide>\n");
     }
     if !examples.is_empty() {
         let shown: Vec<Value> = examples.iter().map(|(s, t)| json!({"text": s, "translation": t})).collect();
@@ -231,7 +253,7 @@ fn batch(
     ask: &mut dyn FnMut(&str) -> Result<String, AskError>,
     out: &mut Translated,
 ) -> Result<(), String> {
-    let texts = match ask(&prompt(items, &view.source, lng, examples, view.options().icu)) {
+    let texts = match ask(&prompt(items, &view.source, lng, examples, view.options().icu, &view.guide.style)) {
         Ok(reply) => parse_reply(&reply, items.len()),
         Err(AskError::Split) => None,
         Err(AskError::Stop(why)) => return Err(why),
@@ -281,8 +303,14 @@ mod tests {
 
     #[test]
     fn the_prompt_names_the_languages_and_lists_the_marks() {
-        let items = [Item { id: "common:paid".into(), source: "Paid {{amount}}\nnow".into(), keep: vec!["{{amount}}".into()], note: None }];
-        let p = prompt(&items, "en", "tr", &[("Save".into(), "Kaydet".into())], false);
+        let items = [Item {
+            id: "common:paid".into(),
+            source: "Paid {{amount}}\nnow".into(),
+            keep: vec!["{{amount}}".into()],
+            note: None,
+            terms: Vec::new(),
+        }];
+        let p = prompt(&items, "en", "tr", &[("Save".into(), "Kaydet".into())], false, "");
         assert!(p.contains("from English (en) to Turkish (tr)"), "{p}");
         assert!(p.contains("\"keep\": [\n      \"{{amount}}\"\n    ]"), "{p}");
         assert!(p.contains("\"text\": \"Paid {{amount}}\\nnow\""), "{p}");

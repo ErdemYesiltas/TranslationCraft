@@ -97,3 +97,8 @@
 	Recent	Son açılanlar
 @plural	{n} key|{n} keys	{n} anahtar|{n} anahtar
 @plural	{n} language|{n} languages	{n} dil|{n} dil
+	Not in the glossary's words: {found} → {wanted}.	Sözlükteki karşılık kullanılmamış: {found} → {wanted}.
+	Glossary	Sözlük
+@plural	Translation guide: {n} term|Translation guide: {n} terms	Çeviri kılavuzu: {n} terim|Çeviri kılavuzu: {n} terim
+	Translation guide: style only	Çeviri kılavuzu: yalnızca üslup
+	No translation guide: add translationcraft/SKILL.md and glossary/<language>.tsv to the folder.	Çeviri kılavuzu yok: klasöre translationcraft/SKILL.md ve glossary/<dil>.tsv ekleyin.

@@ -423,6 +423,15 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
                 Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
                     let mut on = doc.project().options.icu;
                     icu = Checkbox::new(Bind::bound(&mut on)).label(w.icu.clone()).show(ui).events.committed().is_some();
+                    let guide = &doc.project().guide;
+                    let terms = guide.glossary(&s.language).len() as u64;
+                    if terms > 0 {
+                        Text::new(w.guide_terms.text(terms, &env.format().integer(terms))).show(ui);
+                    } else if !guide.style.is_empty() {
+                        Text::new(w.guide_style.clone()).show(ui);
+                    } else {
+                        Text::new(w.no_guide.clone()).shade(Shade::Muted).show(ui);
+                    }
                     if s.language != source {
                         make_source = Button::new(w.make_source.clone()).show(ui).clicked();
                     }
@@ -649,6 +658,7 @@ fn problem_text(w: &Words, p: &Problem) -> String {
         Kind::Nesting => w.problem_nesting.fill(&args),
         Kind::Syntax => w.problem_syntax.fill(&[("found", &found.to_lowercase().replace('_', " "))]),
         Kind::Forms => w.problem_forms.fill(&args),
+        Kind::Terms => w.problem_terms.fill(&args),
     }
 }
 
@@ -921,6 +931,23 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
                     }
                 });
             });
+            let terms = view.guide.terms_in(&lng, source_text(view, &id));
+            if !is_source && !terms.is_empty() {
+                Section::fixed(w.glossary.clone()).show(ui, |ui, _| {
+                    Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
+                        for t in &terms {
+                            Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                                Text::new(t.source.clone()).shade(Shade::Muted).show(ui);
+                                Text::new("→").shade(Shade::Faint).show(ui);
+                                Text::new(t.target()).role(TypeRole::BodyStrong).show(ui);
+                            });
+                            if let Some(note) = &t.note {
+                                Text::new(note.clone()).shade(Shade::Muted).show(ui);
+                            }
+                        }
+                    });
+                });
+            }
             if let Some((_, engine)) = &s.engine {
                 Section::fixed(w.preview.clone()).show(ui, |ui, _| {
                     Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {

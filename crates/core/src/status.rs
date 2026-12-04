@@ -79,14 +79,22 @@ pub fn problems_of(view: &View, lng: &str, id: &str, text: Option<&str>) -> Vec<
     if text.is_empty() {
         return Vec::new();
     }
-    if view.options().icu {
-        let source = if lng == view.source { "" } else { source_text(view, id) };
-        return view.checker.check_icu(source, text, lng);
-    }
     if lng == view.source {
-        return nesting_problems(view, id, text);
+        return if view.options().icu { view.checker.check_icu("", text, lng) } else { nesting_problems(view, id, text) };
     }
-    view.checker.check(source_text(view, id), text, view.plurals.form(id).is_some())
+    let source = source_text(view, id);
+    let mut out = if view.options().icu {
+        view.checker.check_icu(source, text, lng)
+    } else {
+        view.checker.check(source, text, view.plurals.form(id).is_some())
+    };
+    let missed = view.guide.missed(lng, source, text);
+    if !missed.is_empty() {
+        let found = missed.iter().map(|t| t.source.as_str()).collect::<Vec<_>>().join(", ");
+        let wanted = missed.iter().map(|t| t.target()).collect::<Vec<_>>().join(", ");
+        out.push(Problem { kind: Kind::Terms, found: Some(found), wanted: Some(wanted) });
+    }
+    out
 }
 
 /// What i18next shows for a text a language lacks, as i18next looks for it: in the language and then

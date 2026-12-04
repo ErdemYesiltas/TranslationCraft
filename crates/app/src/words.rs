@@ -81,7 +81,12 @@ craft::ui::words! {
         problem_nesting: template "problem.nesting" = "Nests {found}, which isn't a key: i18next shows the key itself.";
         problem_syntax: template "problem.syntax" = "Not ICU MessageFormat: {found}.";
         problem_forms: template "problem.forms" = "Plural cases this language has are missing: {found}.";
+        problem_terms: template "problem.terms" = "Not in the glossary's words: {found} → {wanted}.";
         none: "problem.none" = "none";
+        glossary: "guide.glossary" = "Glossary";
+        guide_terms: count "guide.terms" = "Translation guide: {n} term" | "Translation guide: {n} terms";
+        guide_style: "guide.style" = "Translation guide: style only";
+        no_guide: "guide.none" = "No translation guide: add translationcraft/SKILL.md and glossary/<language>.tsv to the folder.";
         unsaved: count "editor.unsaved" = "{n} file unsaved" | "{n} files unsaved";
         skipped: count "editor.skipped" = "{n} file left out" | "{n} files left out";
         saved: count "editor.saved" = "{n} file saved" | "{n} files saved";

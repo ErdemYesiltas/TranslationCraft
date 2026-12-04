@@ -27,6 +27,8 @@ pub enum Kind {
     Syntax,
     /// Plural categories the language has and a plural lacks: `count: few, many`.
     Forms,
+    /// Source terms the text doesn't say the glossary's way: `found` the terms, `wanted` their words.
+    Terms,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -12,7 +12,14 @@ fn skipped_dir(name: &str) -> bool {
     name == "node_modules" || name == "target" || name.starts_with('.')
 }
 
-/// Every JSON file under `folder`, each with its path starting at the folder's name
+/// A file of the translation guide: `translationcraft/SKILL.md` or `translationcraft/glossary/<lng>.tsv`.
+fn is_guide(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let in_guide = lower.split('/').any(|part| part == translationcraft_core::guide::FOLDER);
+    in_guide && (lower.ends_with(".md") || lower.ends_with(".tsv"))
+}
+
+/// Every JSON file under `folder`, and the translation guide's files, each with its path starting at the folder's name
 /// (`locales/tr/common.json`), as the core reads a project.
 pub fn read_folder(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
     let root = folder.file_name().map_or_else(|| "translations".into(), |n| n.to_string_lossy().into_owned());
@@ -28,13 +35,44 @@ pub fn read_folder(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
                 if !skipped_dir(&name) {
                     stack.push((entry.path(), path));
                 }
-            } else if kind.is_file() && name.to_ascii_lowercase().ends_with(".json") {
+            } else if kind.is_file() && (name.to_ascii_lowercase().ends_with(".json") || is_guide(&path)) {
                 out.push((path, std::fs::read_to_string(entry.path())?));
             }
         }
     }
+    if !out.iter().any(|(path, _)| is_guide(path)) {
+        out.extend(guide_above(folder));
+    }
     out.sort();
     Ok(out)
+}
+
+/// The guide of the repository a folder sits in, when the folder keeps none: the nearest `translationcraft`
+/// folder above it, up to the repository's root. An asset folder (`raw-assets`) then ships no guide files.
+fn guide_above(folder: &Path) -> Vec<(String, String)> {
+    use translationcraft_core::guide::{FOLDER, SKILL};
+    for dir in folder.ancestors().skip(1) {
+        let guide = dir.join(FOLDER);
+        if guide.is_dir() {
+            let mut out = Vec::new();
+            if let Ok(text) = std::fs::read_to_string(guide.join(SKILL)) {
+                out.push((format!("{FOLDER}/{SKILL}"), text));
+            }
+            for entry in std::fs::read_dir(guide.join("glossary")).into_iter().flatten().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".tsv")
+                    && let Ok(text) = std::fs::read_to_string(entry.path())
+                {
+                    out.push((format!("{FOLDER}/glossary/{name}"), text));
+                }
+            }
+            return out;
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    Vec::new()
 }
 
 #[derive(Debug)]
@@ -173,6 +211,26 @@ impl Doc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_without_a_guide_reads_its_repository_s() {
+        let repo = std::env::temp_dir().join(format!("translationcraft-guide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        let strings = repo.join("raw-assets/strings-tr");
+        std::fs::create_dir_all(&strings).unwrap();
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("translationcraft/glossary")).unwrap();
+        std::fs::write(repo.join("translationcraft/SKILL.md"), "Be formal.").unwrap();
+        std::fs::write(repo.join("translationcraft/glossary/tr.tsv"), "Spin\tSPİN\n").unwrap();
+        std::fs::create_dir_all(repo.join("raw-assets/strings-en")).unwrap();
+        std::fs::write(repo.join("raw-assets/strings-en/en.json"), "{\"a\":\"Spin\"}").unwrap();
+        std::fs::write(strings.join("tr.json"), "{\"a\":\"SPİN\"}").unwrap();
+        let doc = Doc::open(&repo.join("raw-assets")).unwrap();
+        let _ = std::fs::remove_dir_all(&repo);
+        assert_eq!(doc.project().guide.style, "Be formal.");
+        assert_eq!(doc.project().guide.glossary("tr").len(), 1);
+        assert!(doc.unsaved().is_empty());
+    }
 
     #[test]
     fn opens_edits_and_saves_a_folder() {
