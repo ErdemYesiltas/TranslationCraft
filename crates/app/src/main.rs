@@ -35,11 +35,11 @@ use craft::ui::shell::{AppShell, Slot, SlotSize};
 use craft::ui::style::{Span, SurfaceKind, TypeRole, Variant};
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
-use doc::Doc;
+use doc::{Doc, GuideFrom};
 use prefs::Prefs;
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use rows::{Cache, Filter};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use translationcraft_core::checks::{Kind, Problem};
 use translationcraft_core::engine::Engine;
@@ -117,6 +117,10 @@ struct State {
     message: Option<Message>,
     pick: Option<PickId>,
     open_asked: bool,
+    guide_pick: Option<PickId>,
+    guide_asked: bool,
+    /// The translation guide picked for each project folder (`Prefs::guides`).
+    guides: std::collections::BTreeMap<String, PathBuf>,
     /// The folder just opened, for the recent list.
     opened: Option<PathBuf>,
     /// The folders opened before, the last first.
@@ -156,6 +160,7 @@ impl App {
         let mut state = State {
             ui_language: prefs.get().language.clone(),
             recent: prefs.get().recent.clone(),
+            guides: prefs.get().guides.clone(),
             ui_languages: i18n.languages().into_iter().map(|l| (i18n.code(l).to_owned(), i18n.name(l).to_owned())).collect(),
             ..State::default()
         };
@@ -224,7 +229,7 @@ fn report<E: std::fmt::Display>(message: &mut Option<Message>, result: Result<()
 }
 
 fn open(s: &mut State, folder: PathBuf) {
-    match Doc::open(&folder) {
+    match Doc::open(&folder, s.guides.get(&folder.to_string_lossy().into_owned()).map(PathBuf::as_path)) {
         Ok(doc) => {
             s.language = doc.view().languages.iter().find(|l| **l != doc.view().source).cloned().unwrap_or_else(|| doc.view().source.clone());
             s.languages = Selection::single(s.language.clone());
@@ -243,6 +248,19 @@ fn open(s: &mut State, folder: PathBuf) {
         }
         Err(e) => s.message = Some(Message::Failed(format!("{}: {e}", folder.display()))),
     }
+}
+
+/// Takes `chosen` as the open project's guide, or goes back to the one found beside it.
+fn use_guide(s: &mut State, chosen: Option<PathBuf>) {
+    let Some(doc) = &mut s.doc else { return };
+    let key = doc.folder.to_string_lossy().into_owned();
+    match &chosen {
+        Some(path) => s.guides.insert(key, path.clone()),
+        None => s.guides.remove(&key),
+    };
+    let result = doc.set_guide(chosen.as_deref());
+    s.cache = Cache::default();
+    report(&mut s.message, result);
 }
 
 fn save(s: &mut State) {
@@ -272,6 +290,10 @@ impl ShellApp for App {
             self.prefs.update(|p| p.opened(&folder));
             s.recent.clone_from(&self.prefs.get().recent);
         }
+        if s.guides != self.prefs.get().guides {
+            let guides = s.guides.clone();
+            self.prefs.update(|p| p.guides = guides);
+        }
         if s.ui_language != self.prefs.get().language {
             let code = s.ui_language.clone();
             self.prefs.update(|p| p.language.clone_from(&code));
@@ -287,6 +309,27 @@ impl ShellApp for App {
         if std::mem::take(&mut s.open_asked) && s.pick.is_none() {
             s.pick =
                 Some(self.host.files().pick(PickRequest::folder("project").title(self.host.words().set::<Words>().open_title.as_str().to_owned())));
+        }
+        if std::mem::take(&mut s.guide_asked)
+            && s.guide_pick.is_none()
+            && let Some(doc) = &s.doc
+        {
+            let w = self.host.words().set::<Words>();
+            let dir = doc.guide.path().and_then(Path::parent).unwrap_or(&doc.folder).to_path_buf();
+            let request = PickRequest::open("guide").title(w.guide_title.as_str().to_owned()).filter(w.guide_filter.as_str().to_owned(), &["md"]);
+            s.guide_pick = Some(self.host.files().pick(request.directory(dir)));
+        }
+        if let Some(answer) = s.guide_pick.and_then(|id| self.host.files().take_answer(id)) {
+            s.guide_pick = None;
+            match answer {
+                Picked::Paths(paths) => {
+                    if let Some(file) = paths.into_iter().next() {
+                        use_guide(s, Some(file));
+                    }
+                }
+                Picked::Unavailable(why) | Picked::Failed(why) => s.message = Some(Message::Failed(why)),
+                _ => {}
+            }
         }
         if let Some(answer) = s.pick.and_then(|id| self.host.files().take_answer(id)) {
             s.pick = None;
@@ -391,6 +434,7 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
     let source = doc.view().source.clone();
     let keys = langs.iter().find(|l| l.code == source).map_or(0, |l| l.counts.total) as u64;
     let (mut add, mut make_source, mut icu) = (false, false, false);
+    let (mut choose_guide, mut drop_guide) = (false, false);
     Stack::new()
         .width(LeastWidth::SideMenu)
         .wrap_width(WrapWidth::Column)
@@ -423,15 +467,33 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
                 Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
                     let mut on = doc.project().options.icu;
                     icu = Checkbox::new(Bind::bound(&mut on)).label(w.icu.clone()).show(ui).events.committed().is_some();
-                    let guide = &doc.project().guide;
-                    let terms = guide.glossary(&s.language).len() as u64;
-                    if terms > 0 {
-                        Text::new(w.guide_terms.text(terms, &env.format().integer(terms))).show(ui);
-                    } else if !guide.style.is_empty() {
-                        Text::new(w.guide_style.clone()).show(ui);
+                    Text::new(w.guide.clone()).role(TypeRole::SectionCaption).show(ui);
+                    if let Some(path) = doc.guide.path() {
+                        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            Text::new(name).role(TypeRole::BodyStrong).elide(Elide::Middle).show(ui);
+                            let (tag, tone) = match doc.guide {
+                                GuideFrom::Chosen(_) => (w.guide_chosen.clone(), Tone::Info),
+                                _ => (w.guide_found.clone(), Tone::Neutral),
+                            };
+                            Badge::new(tag).variant(Variant::look(Emphasis::Soft, tone)).show(ui);
+                        });
+                        let folder = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                        Text::new(folder).shade(Shade::Muted).elide(Elide::Path).show(ui);
+                        let terms = doc.project().guide.glossary(&s.language).len() as u64;
+                        let said =
+                            if terms > 0 { w.guide_terms.text(terms, &env.format().integer(terms)) } else { w.guide_style.as_str().to_owned() };
+                        Text::new(said).shade(Shade::Muted).show(ui);
                     } else {
                         Text::new(w.no_guide.clone()).shade(Shade::Muted).show(ui);
                     }
+                    Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                        choose_guide = Button::new(w.guide_choose.clone()).show(ui).clicked();
+                        if matches!(doc.guide, GuideFrom::Chosen(_)) {
+                            drop_guide =
+                                Button::new(w.guide_remove.clone()).variant(Variant::look(Emphasis::Ghost, Tone::Neutral)).show(ui).clicked();
+                        }
+                    });
                     if s.language != source {
                         make_source = Button::new(w.make_source.clone()).show(ui).clicked();
                     }
@@ -473,6 +535,7 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
             s.language_error = None;
         }
     }
+    s.guide_asked |= choose_guide;
     if make_source {
         let lng = s.language.clone();
         report(&mut s.message, doc.edit("source", |p| Ok(set_source(p, &lng))));
@@ -482,6 +545,9 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
     }
     if icu {
         fire(s, AppCommand::IcuFormat);
+    }
+    if drop_guide {
+        use_guide(s, None);
     }
 }
 

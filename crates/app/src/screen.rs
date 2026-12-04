@@ -156,10 +156,37 @@ fn a_text_off_the_glossary_says_which_word_to_use() {
     std::fs::write(dir.join("translationcraft/glossary/tr.tsv"), "Free Spins\tFREESPİN\n").unwrap();
     let (mut f, state) = app_at(dir);
     assert_eq!(state.borrow().doc.as_ref().map(|d| d.project().guide.glossary("tr").len()), Some(1));
-    assert!(shows(&f, "Translation guide: 1 term"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert!(shows(&f, "1 glossary term for this language"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
     let row = f.by_label("won").expect("the won row");
     f.click(&row).settle();
     assert!(shows(&f, "Not in the glossary's words: Free Spins → FREESPİN."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_picked_guide_stands_until_it_is_removed() {
+    let dir = folder("picked", &[("en", r#"{"won":"You won FREE SPINS"}"#), ("tr", r#"{"won":"FREESPİN kazandınız"}"#)]);
+    std::fs::create_dir_all(dir.join("translationcraft/glossary")).unwrap();
+    std::fs::write(dir.join("translationcraft/glossary/tr.tsv"), "Free Spins\tFREESPİN\n").unwrap();
+    let house = dir.join("house");
+    std::fs::create_dir_all(house.join("glossary")).unwrap();
+    std::fs::write(house.join("style.md"), "Be brief.").unwrap();
+    std::fs::write(house.join("glossary/tr.tsv"), "Free Spins\tBEDAVA DÖNÜŞ\nWon\tKAZANDINIZ\n").unwrap();
+    let (mut f, state) = app_at(dir.clone());
+    assert!(shows(&f, "Found") && shows(&f, "SKILL.md"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert!(f.by_label("Remove").is_none());
+
+    super::use_guide(&mut state.borrow_mut(), Some(house.join("style.md")));
+    f.settle();
+    assert!(shows(&f, "Picked") && shows(&f, "style.md") && shows(&f, "2 glossary terms for this language"));
+    assert_eq!(state.borrow().guides.get(&dir.to_string_lossy().into_owned()), Some(&house.join("style.md")));
+    let row = f.by_label("won").expect("the won row");
+    f.click(&row).settle();
+    assert!(shows(&f, "Not in the glossary's words: Free Spins → BEDAVA DÖNÜŞ."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+
+    let remove = f.by_label("Remove").expect("a Remove button");
+    f.click(&remove).settle();
+    assert!(shows(&f, "Found") && state.borrow().guides.is_empty());
+    assert_eq!(state.borrow().doc.as_ref().map(|d| d.project().guide.style.clone()), Some(String::new()));
 }
 
 /// Settles until the AI job is done: it runs on a thread of its own.

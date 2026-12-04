@@ -99,6 +99,13 @@
 @plural	{n} language|{n} languages	{n} dil|{n} dil
 	Not in the glossary's words: {found} → {wanted}.	Sözlükteki karşılık kullanılmamış: {found} → {wanted}.
 	Glossary	Sözlük
-@plural	Translation guide: {n} term|Translation guide: {n} terms	Çeviri kılavuzu: {n} terim|Çeviri kılavuzu: {n} terim
-	Translation guide: style only	Çeviri kılavuzu: yalnızca üslup
-	No translation guide: add translationcraft/SKILL.md and glossary/<language>.tsv to the folder.	Çeviri kılavuzu yok: klasöre translationcraft/SKILL.md ve glossary/<dil>.tsv ekleyin.
+	Translation Guide	Çeviri Kılavuzu
+@plural	{n} glossary term for this language|{n} glossary terms for this language	Bu dil için {n} sözlük terimi|Bu dil için {n} sözlük terimi
+	Style only: no glossary for this language	Yalnızca üslup: bu dil için sözlük yok
+	Choose a SKILL.md: the AI follows it, and glossary/<language>.tsv beside it is checked.	Bir SKILL.md seçin: yapay zekâ ona uyar, yanındaki glossary/<dil>.tsv de kontrol edilir.
+	Choose…	Seç…
+	Choose a Translation Guide	Çeviri Kılavuzu Seç
+	Markdown	Markdown
+	Remove	Kaldır
+	Picked	Seçilen
+	Found	Bulunan

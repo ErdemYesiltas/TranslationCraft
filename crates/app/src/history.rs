@@ -40,6 +40,10 @@ impl<T> History<T> {
         self.index = self.steps.len() - 1;
     }
 
+    pub fn each_mut(&mut self, f: impl FnMut(&mut T)) {
+        self.steps.iter_mut().for_each(f);
+    }
+
     pub fn go(&mut self, index: usize) {
         self.last = None;
         self.index = index.min(self.steps.len() - 1);

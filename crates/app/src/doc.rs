@@ -5,6 +5,7 @@ use crate::history::History;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use translationcraft_core::guide::{FOLDER, Guide, SKILL, read_guide};
 use translationcraft_core::project::{Output, Project, ProjectError, Skipped, View, open_project, output_of, view_of};
 
 /// Folders a project never keeps its translation files in.
@@ -12,15 +13,8 @@ fn skipped_dir(name: &str) -> bool {
     name == "node_modules" || name == "target" || name.starts_with('.')
 }
 
-/// A file of the translation guide: `translationcraft/SKILL.md` or `translationcraft/glossary/<lng>.tsv`.
-fn is_guide(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    let in_guide = lower.split('/').any(|part| part == translationcraft_core::guide::FOLDER);
-    in_guide && (lower.ends_with(".md") || lower.ends_with(".tsv"))
-}
-
-/// Every JSON file under `folder`, and the translation guide's files, each with its path starting at the folder's name
-/// (`locales/tr/common.json`), as the core reads a project.
+/// Every JSON file under `folder`, each with its path starting at the folder's name (`locales/tr/common.json`),
+/// as the core reads a project.
 pub fn read_folder(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
     let root = folder.file_name().map_or_else(|| "translations".into(), |n| n.to_string_lossy().into_owned());
     let mut out = Vec::new();
@@ -35,44 +29,66 @@ pub fn read_folder(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
                 if !skipped_dir(&name) {
                     stack.push((entry.path(), path));
                 }
-            } else if kind.is_file() && (name.to_ascii_lowercase().ends_with(".json") || is_guide(&path)) {
+            } else if kind.is_file() && name.to_ascii_lowercase().ends_with(".json") {
                 out.push((path, std::fs::read_to_string(entry.path())?));
             }
         }
-    }
-    if !out.iter().any(|(path, _)| is_guide(path)) {
-        out.extend(guide_above(folder));
     }
     out.sort();
     Ok(out)
 }
 
-/// The guide of the repository a folder sits in, when the folder keeps none: the nearest `translationcraft`
-/// folder above it, up to the repository's root. An asset folder (`raw-assets`) then ships no guide files.
-fn guide_above(folder: &Path) -> Vec<(String, String)> {
-    use translationcraft_core::guide::{FOLDER, SKILL};
-    for dir in folder.ancestors().skip(1) {
-        let guide = dir.join(FOLDER);
-        if guide.is_dir() {
-            let mut out = Vec::new();
-            if let Ok(text) = std::fs::read_to_string(guide.join(SKILL)) {
-                out.push((format!("{FOLDER}/{SKILL}"), text));
-            }
-            for entry in std::fs::read_dir(guide.join("glossary")).into_iter().flatten().flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".tsv")
-                    && let Ok(text) = std::fs::read_to_string(entry.path())
-                {
-                    out.push((format!("{FOLDER}/glossary/{name}"), text));
-                }
-            }
-            return out;
+/// Where a project's translation guide comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GuideFrom {
+    /// A Markdown file picked by hand; its glossaries are the `glossary/<lng>.tsv` files beside it.
+    Chosen(PathBuf),
+    /// `translationcraft/SKILL.md` in the folder or the nearest folder above it, up to the repository's root.
+    Found(PathBuf),
+    None,
+}
+
+impl GuideFrom {
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            Self::Chosen(p) | Self::Found(p) => Some(p),
+            Self::None => None,
         }
-        if dir.join(".git").exists() {
+    }
+}
+
+/// A `translationcraft` folder counts only when it holds a guide: a folder of that name can be anything else
+/// (this app's own source).
+fn find_guide(folder: &Path) -> GuideFrom {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    for dir in folder.ancestors() {
+        let guide = dir.join(FOLDER);
+        if guide.join(SKILL).is_file() || guide.join("glossary").is_dir() {
+            return GuideFrom::Found(guide.join(SKILL));
+        }
+        if dir.join(".git").exists() || home.as_deref() == Some(dir) {
             break;
         }
     }
-    Vec::new()
+    GuideFrom::None
+}
+
+fn read_guide_at(from: &GuideFrom) -> Guide {
+    let Some(skill) = from.path() else { return Guide::default() };
+    let mut files = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(skill) {
+        files.push((format!("{FOLDER}/{SKILL}"), text));
+    }
+    let glossaries = skill.parent().map(|dir| dir.join("glossary"));
+    for entry in glossaries.and_then(|dir| std::fs::read_dir(dir).ok()).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.to_ascii_lowercase().ends_with(".tsv")
+            && let Ok(text) = std::fs::read_to_string(entry.path())
+        {
+            files.push((format!("{FOLDER}/glossary/{name}"), text));
+        }
+    }
+    read_guide(&files)
 }
 
 #[derive(Debug)]
@@ -109,6 +125,7 @@ impl From<ProjectError> for DocError {
 pub struct Doc {
     pub folder: PathBuf,
     pub skipped: Vec<Skipped>,
+    pub guide: GuideFrom,
     history: History<Project>,
     view: View,
     /// Each file's text on disk: what a snapshot's output is held to, whichever step it is.
@@ -118,16 +135,37 @@ pub struct Doc {
 }
 
 impl Doc {
-    pub fn open(folder: &Path) -> Result<Self, DocError> {
+    /// Opens a folder with the guide picked for it, else the one found beside or above it.
+    pub fn open(folder: &Path, chosen: Option<&Path>) -> Result<Self, DocError> {
         let files = read_folder(folder)?;
         let fallback = folder.file_name().map_or_else(|| "translations".into(), |n| n.to_string_lossy().into_owned());
-        let (project, skipped) = open_project(&files, &fallback);
+        let (mut project, skipped) = open_project(&files, &fallback);
         if project.files.is_empty() {
             return Err(DocError::Empty);
         }
+        let guide = chosen.map_or_else(|| find_guide(folder), |p| GuideFrom::Chosen(p.to_path_buf()));
+        project.guide = Arc::new(read_guide_at(&guide));
         let view = view_of(&project, None)?;
         let disk = files.into_iter().collect();
-        Ok(Self { folder: folder.to_path_buf(), skipped, history: History::new(project, "open"), view, disk, unsaved: Vec::new(), revision: 0 })
+        Ok(Self {
+            folder: folder.to_path_buf(),
+            skipped,
+            guide,
+            history: History::new(project, "open"),
+            view,
+            disk,
+            unsaved: Vec::new(),
+            revision: 0,
+        })
+    }
+
+    /// Reads the guide again from `chosen`, or from where it's found when none is; every step of the history
+    /// takes it, since the guide isn't an edit.
+    pub fn set_guide(&mut self, chosen: Option<&Path>) -> Result<(), ProjectError> {
+        self.guide = chosen.map_or_else(|| find_guide(&self.folder), |p| GuideFrom::Chosen(p.to_path_buf()));
+        let guide = Arc::new(read_guide_at(&self.guide));
+        self.history.each_mut(|p| p.guide = Arc::clone(&guide));
+        self.refresh()
     }
 
     pub fn project(&self) -> &Project {
@@ -213,23 +251,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_folder_without_a_guide_reads_its_repository_s() {
+    fn a_guide_is_found_above_the_folder_or_picked_anywhere() {
         let repo = std::env::temp_dir().join(format!("translationcraft-guide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&repo);
-        let strings = repo.join("raw-assets/strings-tr");
-        std::fs::create_dir_all(&strings).unwrap();
+        let write = |path: &str, text: &str| {
+            let path = repo.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
         std::fs::create_dir_all(repo.join(".git")).unwrap();
-        std::fs::create_dir_all(repo.join("translationcraft/glossary")).unwrap();
-        std::fs::write(repo.join("translationcraft/SKILL.md"), "Be formal.").unwrap();
-        std::fs::write(repo.join("translationcraft/glossary/tr.tsv"), "Spin\tSPİN\n").unwrap();
-        std::fs::create_dir_all(repo.join("raw-assets/strings-en")).unwrap();
-        std::fs::write(repo.join("raw-assets/strings-en/en.json"), "{\"a\":\"Spin\"}").unwrap();
-        std::fs::write(strings.join("tr.json"), "{\"a\":\"SPİN\"}").unwrap();
-        let doc = Doc::open(&repo.join("raw-assets")).unwrap();
-        let _ = std::fs::remove_dir_all(&repo);
+        write("raw-assets/strings-en/en.json", r#"{"a":"Spin"}"#);
+        write("raw-assets/strings-tr/tr.json", r#"{"a":"SPİN"}"#);
+        write("translationcraft/SKILL.md", "Be formal.");
+        write("translationcraft/glossary/tr.tsv", "Spin\tSPİN\n");
+        write("elsewhere/house-style.md", "Be brief.");
+        write("elsewhere/glossary/tr.tsv", "Spin\tDÖNDÜR\nWild\tWILD\n");
+        write("ignored/translationcraft/Cargo.toml", "");
+
+        let mut doc = Doc::open(&repo.join("raw-assets"), None).unwrap();
+        assert_eq!(doc.guide, GuideFrom::Found(repo.join("translationcraft/SKILL.md")));
         assert_eq!(doc.project().guide.style, "Be formal.");
-        assert_eq!(doc.project().guide.glossary("tr").len(), 1);
+        let chosen = repo.join("elsewhere/house-style.md");
+        doc.set_guide(Some(&chosen)).unwrap();
+        assert_eq!(doc.guide, GuideFrom::Chosen(chosen.clone()));
+        assert_eq!((doc.project().guide.style.as_str(), doc.project().guide.glossary("tr").len()), ("Be brief.", 2));
+        assert_eq!(doc.view().guide.style, "Be brief.");
         assert!(doc.unsaved().is_empty());
+        doc.set_guide(None).unwrap();
+        assert_eq!(doc.project().guide.style, "Be formal.");
+        let above_a_folder_of_that_name = find_guide(&repo.join("ignored"));
+        let _ = std::fs::remove_dir_all(&repo);
+        assert_eq!(above_a_folder_of_that_name, GuideFrom::Found(repo.join("translationcraft/SKILL.md")));
     }
 
     #[test]
@@ -242,7 +294,7 @@ mod tests {
         std::fs::write(root.join("en/common.json"), "{\n  \"hi\": \"Hello\",\n  \"bye\": \"Bye\"\n}\n").unwrap();
         std::fs::write(root.join("tr/common.json"), "{\n  \"hi\": \"Merhaba\"\n}\n").unwrap();
         std::fs::write(root.join("node_modules/x/en.json"), "{}").unwrap();
-        let mut doc = Doc::open(&root).unwrap();
+        let mut doc = Doc::open(&root, None).unwrap();
         assert_eq!(doc.project().files.len(), 2);
         doc.edit("text", |p| translationcraft_core::project::set_text(p, "tr", "common:bye", Some("Hoşça kal"))).unwrap();
         assert_eq!(doc.unsaved(), ["locales/tr/common.json"]);

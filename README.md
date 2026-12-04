@@ -42,15 +42,15 @@ TranslationCraft is a desktop editor for i18next translation files. Open a folde
   - **What the model gets**: whole texts in batches, with their placeholders and tags to keep, the plural form or context each text is for, and translations the language already has as examples.
   - **Review**: every suggestion is checked like a translator's text and shown for you to edit or untick. Applying them is one undo step.
   - **API keys**: stored only in the system keychain.
-- **Translation guide**: a `translationcraft` folder beside the files, or at the top of the repository they sit in, holds the project's own rules:
+- **Translation guide**: the project's own rules, picked with **Choose…** in the sidebar. It is a Markdown file (a `SKILL.md`), with its glossaries in a `glossary` folder beside it:
 
   ```text
-  translationcraft/
+  house-style/
     SKILL.md          how to translate: address form, capitals, numbers… (sent to the model with every batch)
     glossary/tr.tsv   source<TAB>target[|other target]<TAB>note, one term a line
   ```
 
-  The model is told each text's terms. A translation that doesn't use a term's word is a problem, and the inspector lists the terms a text holds. A language without its own glossary uses its base language's (`pt-pt` → `pt`).
+  The choice is remembered per project, in the app's settings, so nothing is written into the folder. With none picked, TranslationCraft uses a `translationcraft/SKILL.md` it finds in the folder or above it, up to the repository's root. The model is told each text's terms, a translation that doesn't use a term's word is a problem, and the inspector lists the terms a text holds. A language without its own glossary uses its base language's (`pt-pt` → `pt`).
 - **Editing**:
   - add keys (one key with every plural form, or one ICU plural)
   - add languages

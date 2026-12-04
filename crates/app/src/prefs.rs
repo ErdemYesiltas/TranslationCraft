@@ -12,6 +12,8 @@ pub struct Prefs {
     pub recent: Vec<PathBuf>,
     /// The AI provider; its key is in the keychain.
     pub ai: crate::ai::Setup,
+    /// The translation guide picked for a project folder, by the folder's path.
+    pub guides: std::collections::BTreeMap<String, PathBuf>,
 }
 
 impl craft::settings::Settings for Prefs {
