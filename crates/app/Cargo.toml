@@ -1,0 +1,17 @@
+[package]
+name = "translationcraft"
+description = "TranslationCraft: an editor for i18next translation files, with AI translation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+translationcraft-core = { workspace = true }
+craft = { workspace = true, features = ["ui", "ui-app", "dialogs", "settings", "keymap", "menu"] }
+serde_json = { workspace = true }
+raw-window-handle = "0.6.2"

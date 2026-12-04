@@ -1,0 +1,15 @@
+use craft::ui::contract::CommandSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, CommandSet)]
+#[command(prefix = "translationcraft")]
+#[non_exhaustive]
+pub enum AppCommand {
+    #[command(label = "Open Folder…", default = "Cmd+O")]
+    OpenFolder,
+    #[command(label = "Save", default = "Cmd+S")]
+    Save,
+    #[command(label = "Undo", default = "Cmd+Z")]
+    Undo,
+    #[command(label = "Redo", default = "Cmd+Shift+Z")]
+    Redo,
+}
