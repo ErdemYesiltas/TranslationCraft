@@ -408,6 +408,11 @@ pub fn add_key(project: &Project, ns: &str, key: &str, text: &str, plural: bool)
     if !plural {
         return set_text(project, &project.source, &id_of(ns, key), Some(text));
     }
+    if project.options.icu {
+        let cases: Vec<String> =
+            categories_of(&project.source, false).into_iter().filter(|c| *c != Category::Zero).map(|c| format!("{} {{{text}}}", c.name())).collect();
+        return set_text(project, &project.source, &id_of(ns, key), Some(&format!("{{count, plural, {}}}", cases.join(" "))));
+    }
     let sep = &project.options.plural_separator;
     categories_of(&project.source, false)
         .into_iter()

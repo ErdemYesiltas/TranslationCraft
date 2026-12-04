@@ -2,7 +2,7 @@
 
 use translationcraft_core::ai::items_for;
 use translationcraft_core::checks::Kind;
-use translationcraft_core::project::{View, open_project, view_of};
+use translationcraft_core::project::{View, add_key, open_project, view_of};
 use translationcraft_core::status::{Status, problems_of, status_of};
 
 const EN: &str = r#"{
@@ -76,4 +76,17 @@ fn the_model_keeps_whole_arguments_and_is_told_the_cases() {
     assert_eq!(of("common:hi").keep, ["<b>", "{name}", "</b>", "{n, number, percent}"]);
     assert!(of("common:who").keep.is_empty());
     assert_eq!(of("common:who").note, None);
+}
+
+#[test]
+fn a_new_plural_key_is_one_icu_plural() {
+    let files = [
+        ("locales/en/common.json".to_string(), "{}".to_string()),
+        ("translationcraft.json".to_string(), r#"{"i18next": {"icu": true}}"#.to_string()),
+    ];
+    let (project, _) = open_project(&files, "x");
+    let project = add_key(&project, "common", "apples", "# apples", true).unwrap();
+    let v = view_of(&project, None).unwrap();
+    assert_eq!(v.ids["en"], ["common:apples"]);
+    assert_eq!(v.text("en", "common:apples"), Some("{count, plural, one {# apples} other {# apples}}"));
 }

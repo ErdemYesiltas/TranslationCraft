@@ -249,7 +249,11 @@ fn texts_that_look_like_icu_are_offered_and_read_as_icu() {
     f.settle();
     let row = f.by_label("cats").expect("the cats row");
     f.click(&row).settle();
-    assert!(shows(&f, "Plural cases this language has are missing: count: few, many."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert!(
+        shows(&f, "Plural cases this language has are missing: count: few, many."),
+        "{:?}",
+        f.texts().iter().map(|t| &t.text).collect::<Vec<_>>()
+    );
 
     fire(&mut state.borrow_mut(), AppCommand::Save);
     let sidecar = std::fs::read_to_string(dir.join("translationcraft.json")).unwrap();

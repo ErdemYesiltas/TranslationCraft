@@ -391,18 +391,18 @@ pub fn parse(message: &str) -> Result<Vec<Node>, SyntaxError> {
 }
 
 /// Whether a project's texts read as ICU rather than i18next's own: some hold a plural, select,
-/// number or date, and none an i18next `{{…}}`.
+/// number or date, and none an i18next `{{…}}` (which ICU doesn't parse; `one {{name}…}` it does).
 pub fn looks_like<'a>(texts: impl IntoIterator<Item = &'a String>) -> bool {
     let mut seen = false;
     for t in texts {
-        if t.contains("{{") {
+        let parsed = parse(t);
+        if t.contains("{{") && parsed.is_err() {
             return false;
         }
         seen = seen
-            || t.contains(',')
-                && parse(t).is_ok_and(|nodes| {
-                    nodes.iter().any(|n| matches!(n, Node::Plural { .. } | Node::Select { .. } | Node::Number { .. } | Node::Date { .. }))
-                });
+            || parsed.is_ok_and(|nodes| {
+                nodes.iter().any(|n| matches!(n, Node::Plural { .. } | Node::Select { .. } | Node::Number { .. } | Node::Date { .. }))
+            });
     }
     seen
 }
@@ -1042,6 +1042,14 @@ mod tests {
         let shown: Vec<String> = parts.iter().map(|(t, syntax)| if *syntax { format!("[{t}]") } else { t.clone() }).collect();
         assert_eq!(shown.concat(), "Hi [{name}], [{n, plural, one {][#] cat[} other {][#] cats[}}]!");
         assert_eq!(super::split("{x"), None);
+    }
+
+    #[test]
+    fn icu_is_told_from_i18next_by_what_parses() {
+        let texts = |list: &[&str]| list.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        assert!(super::looks_like(&texts(&["Hi", "{count, plural, offset:1 =0 {nobody} one {{name} and # other} other {{name} and # others}}"])));
+        assert!(!super::looks_like(&texts(&["{count, plural, one {# x} other {# xs}}", "Hello {{name}}"])));
+        assert!(!super::looks_like(&texts(&["Hello {name}"])));
     }
 
     #[test]
