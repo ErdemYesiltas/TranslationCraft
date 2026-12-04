@@ -13,6 +13,10 @@ craft::ui::words! {
         problems: "editor.problems" = "Problems";
         missing: "editor.missing" = "Missing";
         languages: "editor.languages" = "Languages";
+        project: "editor.project" = "Project";
+        recent: "welcome.recent" = "Recent";
+        key_count: count "editor.keyCount" = "{n} key" | "{n} keys";
+        language_count: count "editor.languageCount" = "{n} language" | "{n} languages";
         keys: "editor.keys" = "Keys";
         key: "editor.key" = "Key";
         source: "editor.source" = "Source";
@@ -21,7 +25,7 @@ craft::ui::words! {
         nothing: "editor.nothing" = "No keys here";
         welcome: "welcome.title" = "Open a folder of i18next translation files";
         welcome_more: "welcome.more" = "TranslationCraft reads every JSON file under it, by language and namespace, and saves only what you change.";
-        preview: "preview.title" = "i18next output";
+        preview: "preview.title" = "Preview";
         same_on_purpose: "inspector.sameOnPurpose" = "Same as the source on purpose";
         delete_key: "inspector.deleteKey" = "Delete key";
         pick_key: "inspector.pickKey" = "Pick a key to translate it";

@@ -21,7 +21,7 @@
 	No keys here	Burada anahtar yok
 	Open a folder of i18next translation files	i18next çeviri dosyalarının olduğu bir klasör aç
 	TranslationCraft reads every JSON file under it, by language and namespace, and saves only what you change.	TranslationCraft altındaki her JSON dosyasını dile ve namespace'e göre okur, yalnızca değiştirdiğini kaydeder.
-	i18next output	i18next çıktısı
+	Preview	Önizleme
 	Same as the source on purpose	Bilerek kaynakla aynı
 	Delete key	Anahtarı sil
 	Pick a key to translate it	Çevirmek için bir anahtar seç
@@ -93,3 +93,7 @@
 	These texts look like ICU MessageFormat.	Bu metinler ICU MessageFormat'a benziyor.
 	Read as ICU	ICU olarak oku
 	Read as ICU MessageFormat	ICU MessageFormat olarak oku
+	Project	Proje
+	Recent	Son açılanlar
+@plural	{n} key|{n} keys	{n} anahtar|{n} anahtar
+@plural	{n} language|{n} languages	{n} dil|{n} dil

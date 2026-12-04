@@ -140,6 +140,15 @@ fn the_preview_formats_a_sample_and_then_the_typed_value() {
     assert!(shows(&f, "Ödenen €9,50"));
 }
 
+#[test]
+fn the_preview_reads_tags_as_styles() {
+    let dir = folder("tags", &[("en", r#"{"rtp":"{b}RTP{/b} is <i>{{v}}</i>"}"#), ("tr", r#"{"rtp":"{b}RTP{/b} değeri <i>{{v}}</i>"}"#)]);
+    let (mut f, _) = app_at(dir);
+    let row = f.by_label("rtp").expect("the rtp row");
+    f.click(&row).settle();
+    assert!(shows(&f, "RTP değeri {v}"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+}
+
 /// Settles until the AI job is done: it runs on a thread of its own.
 fn until_done(fixture: &mut Fixture, state: &Rc<RefCell<State>>) {
     let start = Instant::now();
@@ -283,7 +292,9 @@ fn snapshot_png() {
     );
     let state = Rc::new(RefCell::new(State::default()));
     state.borrow_mut().ai.keys = Arc::new(Memory::default());
-    if case != "welcome" {
+    if case == "welcome" {
+        state.borrow_mut().recent = vec![dir.clone(), dir.join("locales")];
+    } else {
         open(&mut state.borrow_mut(), dir);
     }
     if let Ok(lng) = std::env::var("SNAP_LNG") {
@@ -291,6 +302,7 @@ fn snapshot_png() {
     }
     let shown = Rc::clone(&state);
     let mut f = Fixture::new(move |ui| shell(ui, &mut shown.borrow_mut()));
+    craft::ui::fonts::UiFonts::new(&craft::ui::fonts::I18nScripts).install(f.ctx());
     f.record_paint();
     let (width, height) = match case.as_str() {
         "small" => (1100.0, 700.0),
@@ -313,8 +325,8 @@ fn snapshot_png() {
     let mut image = renderer.render(f.ctx(), paint).unwrap();
     for pixel in image.pixels_mut() {
         let a = f32::from(pixel.0[3]) / 255.0;
-        for c in 0..3 {
-            pixel.0[c] = (f32::from(pixel.0[c]) * a + 128.0 * (1.0 - a)) as u8;
+        for c in pixel.0.iter_mut().take(3) {
+            *c = (f32::from(*c) * a + 128.0 * (1.0 - a)) as u8;
         }
         pixel.0[3] = 255;
     }

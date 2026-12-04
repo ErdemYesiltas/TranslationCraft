@@ -13,7 +13,7 @@ use craft::behavior::{ColumnKey, ColumnWidth, IconId, Selection, keyed};
 use craft::host::{AppInfo, Host, PickId, PickRequest, Picked, Wake};
 use craft::i18n::{I18n, Lang};
 use craft::settings::{Location, SettingsStore};
-use craft::theme::variant::Tone;
+use craft::theme::variant::{Emphasis, Tone};
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{Button, IconButton};
 use craft::ui::choice::{Checkbox, Segmented};
@@ -21,16 +21,18 @@ use craft::ui::contract::{
     Bind, BodyCx, ColumnSpec, CommandSet as _, Entry, Gap, LeastWidth, Pad, Props as _, Scroll, SelectMode, Show as _, ShowCollection as _,
     ShowContainer as _, Sizing, WrapWidth,
 };
-use craft::ui::display::{Divider, Text};
+use craft::ui::display::{Badge, Divider, Elide, Progress, Shade, Text};
 use craft::ui::layout_components::{Row as Line, Stack};
 use craft::ui::list::{CellStatus, List, ListRow};
+use craft::ui::notices::Notice;
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::{Env, RootEnv, WindowKey};
 use craft::ui::runtime::frame::{FrameInput, FrameOutput};
+use craft::ui::sections::Section;
 use craft::ui::shell::app::{AppSpec, ShellApp, run};
 use craft::ui::shell::embed::CloseDecision;
 use craft::ui::shell::{AppShell, Slot, SlotSize};
-use craft::ui::style::{TypeRole, Variant};
+use craft::ui::style::{Span, SurfaceKind, TypeRole, Variant};
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
 use doc::Doc;
@@ -43,6 +45,7 @@ use translationcraft_core::checks::{Kind, Problem};
 use translationcraft_core::engine::Engine;
 use translationcraft_core::intl::{Intl, language_name};
 use translationcraft_core::lang::{format_code, is_language};
+use translationcraft_core::markup::runs_of;
 use translationcraft_core::plurals::select;
 use translationcraft_core::project::{View, add_key, add_language, delete_key, engine_of, id_of, set_source, set_text, split_id, toggle_identical};
 use translationcraft_core::status::{Status, is_identical, problems_of, source_text, status_of};
@@ -116,6 +119,8 @@ struct State {
     open_asked: bool,
     /// The folder just opened, for the recent list.
     opened: Option<PathBuf>,
+    /// The folders opened before, the last first.
+    recent: Vec<PathBuf>,
     /// The interface language's code, empty for the system's, and the ones to pick from.
     ui_language: String,
     ui_languages: Vec<(String, String)>,
@@ -149,6 +154,7 @@ impl App {
         host.clone().install(ctx);
         let mut state = State {
             ui_language: prefs.get().language.clone(),
+            recent: prefs.get().recent.clone(),
             ui_languages: i18n.languages().into_iter().map(|l| (i18n.code(l).to_owned(), i18n.name(l).to_owned())).collect(),
             ..State::default()
         };
@@ -263,6 +269,7 @@ impl ShellApp for App {
         let s = &mut self.state;
         if let Some(folder) = s.opened.take() {
             self.prefs.update(|p| p.opened(&folder));
+            s.recent.clone_from(&self.prefs.get().recent);
         }
         if s.ui_language != self.prefs.get().language {
             let code = s.ui_language.clone();
@@ -323,46 +330,33 @@ fn shell(ui: &mut craft::egui::Ui, state: &mut State) {
 
 fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
     let w = Env::of(ui).words::<Words>();
-    let filters = [
-        Entry::new(Filter::All, w.all.clone()),
-        Entry::new(Filter::ToFix, w.to_fix.clone()),
-        Entry::new(Filter::Problems, w.problems.clone()),
-        Entry::new(Filter::Missing, w.missing.clone()),
-    ];
     let (can_undo, can_redo, unsaved) =
         s.doc.as_ref().map_or((false, false, false), |d| (d.history().can_undo(), d.history().can_redo(), !d.unsaved().is_empty()));
+    let is_source = s.doc.as_ref().is_none_or(|d| d.view().source == s.language);
     let mut missing = false;
-    let mut icu = false;
     let _ = Bar::new("Tools", BarKind::Options)
         .trailing(|ui, _| {
             if s.doc.is_some() {
                 TextField::search(w.find.clone(), Bind::bound(&mut s.query)).placeholder(w.find_hint.clone()).show(ui);
+                Divider::vertical().show(ui);
+                IconButton::command(IconId::new("settings"), AppCommand::AiSettings).show(ui);
+                if !is_source {
+                    let ready = s.ai.setup.ready() && s.ai.job.is_none();
+                    missing = Button::new(w.translate_missing.clone()).variant(Variant::PRIMARY).enabled(ready).show(ui).clicked();
+                }
             }
         })
         .show(ui, |ui, _| {
             IconButton::command(IconId::new("folder_open"), AppCommand::OpenFolder).show(ui);
             IconButton::command(IconId::new("save"), AppCommand::Save).enabled(unsaved).show(ui);
-            IconButton::command(IconId::new("plus"), AppCommand::AddKey).enabled(s.doc.is_some()).show(ui);
             Divider::vertical().show(ui);
             IconButton::command(IconId::new("undo"), AppCommand::Undo).enabled(can_undo).show(ui);
             IconButton::command(IconId::new("redo"), AppCommand::Redo).enabled(can_redo).show(ui);
-            if s.doc.is_some() {
-                Divider::vertical().show(ui);
-                Segmented::new(w.show.clone(), Bind::bound(&mut s.filter), &filters).show(ui);
-                Divider::vertical().show(ui);
-                let mut on = s.doc.as_ref().is_some_and(|d| d.project().options.icu);
-                icu = Checkbox::new(Bind::bound(&mut on)).label(w.icu.clone()).show(ui).events.committed().is_some();
-                Divider::vertical().show(ui);
-                IconButton::command(IconId::new("settings"), AppCommand::AiSettings).show(ui);
-                let is_source = s.doc.as_ref().is_some_and(|d| d.view().source == s.language);
-                missing = !is_source && Button::new(w.translate_missing.clone()).enabled(s.ai.setup.ready() && s.ai.job.is_none()).show(ui).clicked();
-            }
+            Divider::vertical().show(ui);
+            IconButton::command(IconId::new("plus"), AppCommand::AddKey).enabled(s.doc.is_some()).show(ui);
         });
     if missing {
         fire(s, AppCommand::TranslateMissing);
-    }
-    if icu {
-        fire(s, AppCommand::IcuFormat);
     }
 }
 
@@ -389,42 +383,73 @@ fn tone_of(s: Status) -> Tone {
 
 fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
     let Some(doc) = &mut s.doc else { return };
-    let w = Env::of(ui).words::<Words>();
+    let env = Env::of(ui);
+    let w = env.words::<Words>();
     s.cache.update(doc.revision(), doc.view(), &s.language, &s.query, s.filter);
     let langs = &s.cache.languages;
     let source = doc.view().source.clone();
-    let mut add = false;
-    let mut make_source = false;
-    Stack::new().width(LeastWidth::SideMenu).sizing(Sizing::FillHeight).pad(Pad::Tight).gap(Gap::Stack).show(ui, |ui, _| {
-        Text::new(w.add_language.clone()).role(TypeRole::SectionCaption).show(ui);
-        Line::new().gap(Gap::Row).show(ui, |ui, _| {
-            let field = TextField::new(w.add_language.clone(), Bind::bound(&mut s.new_language)).placeholder(w.language_hint.clone()).show(ui);
-            let entered = field.events.committed().is_some() && !s.new_language.trim().is_empty();
-            add = Button::new(w.add.clone()).enabled(!s.new_language.trim().is_empty()).show(ui).clicked() || entered;
+    let keys = langs.iter().find(|l| l.code == source).map_or(0, |l| l.counts.total) as u64;
+    let (mut add, mut make_source, mut icu) = (false, false, false);
+    Stack::new()
+        .width(LeastWidth::SideMenu)
+        .wrap_width(WrapWidth::Column)
+        .sizing(Sizing::FillHeight)
+        .pad(Pad::Tight)
+        .gap(Gap::Stack)
+        .header(|ui, _| {
+            Text::new(doc.project().name.clone()).role(TypeRole::Title).elide(Elide::End).show(ui);
+            let n = langs.len() as u64;
+            let counts = format!("{} · {}", w.key_count.text(keys, &env.format().integer(keys)), w.language_count.text(n, &env.format().integer(n)));
+            Text::new(counts).shade(Shade::Muted).show(ui);
+        })
+        .footer(|ui, _| {
+            Section::fixed(w.add_language.clone()).show(ui, |ui, _| {
+                Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
+                    Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                        let field = TextField::new(w.add_language.clone(), Bind::bound(&mut s.new_language))
+                            .placeholder(w.language_hint.clone())
+                            .sizing(Sizing::FillWidth)
+                            .show(ui);
+                        let entered = field.events.committed().is_some() && !s.new_language.trim().is_empty();
+                        add = Button::new(w.add.clone()).enabled(!s.new_language.trim().is_empty()).show(ui).clicked() || entered;
+                    });
+                    if let Some(e) = &s.language_error {
+                        Text::new(e.clone()).tone(Tone::Bad).show(ui);
+                    }
+                });
+            });
+            Section::fixed(w.project.clone()).show(ui, |ui, _| {
+                Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
+                    let mut on = doc.project().options.icu;
+                    icu = Checkbox::new(Bind::bound(&mut on)).label(w.icu.clone()).show(ui).events.committed().is_some();
+                    if s.language != source {
+                        make_source = Button::new(w.make_source.clone()).show(ui).clicked();
+                    }
+                });
+            });
+        })
+        .show(ui, |ui, _| {
+            Section::fixed(w.languages.clone()).show(ui, |ui, _| {
+                let items = keyed(langs, |l: &rows::LangRow| l.code.clone());
+                let widest = langs.iter().map(|l| l.code.clone()).max_by_key(|c| c.chars().count()).unwrap_or_default();
+                List::<String>::new(w.languages.clone())
+                    .select(SelectMode::Single)
+                    .sizing(Sizing::Fill)
+                    .selection(Bind::bound(&mut s.languages))
+                    .show_items(ui, &items, &mut |code, _| {
+                        let name = language_name(code, code).unwrap_or_else(|| code.clone());
+                        let row = ListRow::new(name).lead_text(code.clone(), widest.clone());
+                        match langs.iter().find(|l| l.code == *code) {
+                            Some(_) if *code == source => row.trailing(w.source.clone()),
+                            Some(l) => {
+                                let done = l.counts.done();
+                                row.trailing(format!("{done}%")).below(Progress::new(done as f32 / 100.0), |_| {})
+                            }
+                            None => row,
+                        }
+                    });
+            });
         });
-        if let Some(e) = &s.language_error {
-            Text::new(e.clone()).tone(Tone::Bad).show(ui);
-        }
-        if s.language != source {
-            make_source = Button::new(w.make_source.clone()).show(ui).clicked();
-        }
-        Text::new(w.languages.clone()).role(TypeRole::SectionCaption).show(ui);
-        let items = keyed(langs, |l: &rows::LangRow| l.code.clone());
-        let widest = langs.iter().map(|l| l.code.clone()).max_by_key(|c| c.chars().count()).unwrap_or_default();
-        List::<String>::new(w.languages.clone()).select(SelectMode::Single).sizing(Sizing::Fill).selection(Bind::bound(&mut s.languages)).show_items(
-            ui,
-            &items,
-            &mut |code, _| {
-                let row = langs.iter().find(|l| l.code == *code);
-                let trailing = match row {
-                    Some(_) if *code == source => w.source.clone(),
-                    Some(l) => w.done.fill(&[("percent", &l.counts.done().to_string())]).into(),
-                    None => String::new().into(),
-                };
-                ListRow::new(language_name(code, code).unwrap_or_else(|| code.clone())).lead_text(code.clone(), widest.clone()).trailing(trailing)
-            },
-        );
-    });
     if add {
         let code = format_code(s.new_language.trim());
         if !is_language(&code) {
@@ -445,6 +470,9 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
     if let Some(lead) = s.languages.lead.clone().filter(|l| *l != s.language) {
         s.language = lead;
     }
+    if icu {
+        fire(s, AppCommand::IcuFormat);
+    }
 }
 
 fn review(ui: &mut craft::egui::Ui, s: &mut State) {
@@ -457,7 +485,7 @@ fn review(ui: &mut craft::egui::Ui, s: &mut State) {
         let view = doc.view();
         let name = language_name(&r.lng, &r.lng).unwrap_or_else(|| r.lng.clone());
         Text::new(w.suggestions.fill(&[("language", &name)])).role(TypeRole::Heading).show(ui);
-        Text::new(w.review_hint.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
+        Text::new(w.review_hint.clone()).shade(Shade::Muted).show(ui);
         if let Some(why) = &r.stopped {
             Text::new(why.clone()).tone(Tone::Bad).show(ui);
         }
@@ -469,7 +497,7 @@ fn review(ui: &mut craft::egui::Ui, s: &mut State) {
             ui.push_id(&pick.id, |ui| {
                 Stack::new().gap(Gap::Row).sizing(Sizing::FillWidth).show(ui, |ui, _| {
                     Text::new(split_id(&pick.id).1.to_string()).role(TypeRole::SectionCaption).show(ui);
-                    Text::new(source_text(view, &pick.id).to_string()).shade(craft::ui::display::Shade::Muted).show(ui);
+                    Text::new(source_text(view, &pick.id).to_string()).shade(Shade::Muted).show(ui);
                     TextField::new(w.translation.clone(), Bind::bound(&mut pick.text)).lines(2).wraps().sizing(Sizing::FillWidth).show(ui);
                     for p in problems_of(view, &r.lng, &pick.id, Some(&pick.text)) {
                         Text::new(problem_text(&w, &p)).tone(Tone::Bad).show(ui);
@@ -499,48 +527,111 @@ fn review(ui: &mut craft::egui::Ui, s: &mut State) {
     }
 }
 
+fn welcome(ui: &mut craft::egui::Ui, s: &mut State) {
+    let w = Env::of(ui).words::<Words>();
+    let mut chosen = None;
+    Stack::new().fill().pad(Pad::Page).gap(Gap::Section).show(ui, |ui, _| {
+        Stack::new().gap(Gap::Row).show(ui, |ui, _| {
+            Text::new("TranslationCraft").role(TypeRole::Display).show(ui);
+            Text::new(w.welcome.clone()).role(TypeRole::BodyLarge).show(ui);
+            Text::new(w.welcome_more.clone()).shade(Shade::Muted).show(ui);
+        });
+        if Button::new(w.open_folder.clone()).variant(Variant::PRIMARY).show(ui).clicked() {
+            s.open_asked = true;
+        }
+        if let Some(Message::Failed(m)) = &s.message {
+            Notice::new(Tone::Bad, m.clone()).show(ui);
+        }
+        let recent: Vec<&PathBuf> = s.recent.iter().filter(|f| f.is_dir()).collect();
+        if !recent.is_empty() {
+            Section::fixed(w.recent.clone()).show(ui, |ui, _| {
+                let items = keyed(&recent, |f: &&PathBuf| f.display().to_string());
+                let mut picked = Selection::<String>::default();
+                let _ = List::<String>::new(w.recent.clone()).select(SelectMode::Single).selection(Bind::bound(&mut picked)).show_items(
+                    ui,
+                    &items,
+                    &mut |path, _| {
+                        let folder = std::path::Path::new(path);
+                        let name = folder.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                        ListRow::new(name).detail(folder.parent().map(|p| p.display().to_string()).unwrap_or_default())
+                    },
+                );
+                chosen = picked.lead;
+            });
+        }
+    });
+    if let Some(path) = chosen {
+        open(s, PathBuf::from(path));
+    }
+}
+
 fn body(ui: &mut craft::egui::Ui, _cx: &mut BodyCx<'_>, s: &mut State) {
     if s.doc.is_some() && s.ai.review.is_some() {
         return review(ui, s);
     }
-    let w = Env::of(ui).words::<Words>();
-    let Some(doc) = &s.doc else {
-        Stack::new().fill().pad(Pad::Page).gap(Gap::Section).show(ui, |ui, _| {
-            Text::new(w.welcome.clone()).role(TypeRole::Heading).show(ui);
-            Text::new(w.welcome_more.clone()).show(ui);
-            if Button::new(w.open_folder.clone()).variant(Variant::PRIMARY).show(ui).clicked() {
-                s.open_asked = true;
-            }
-            if let Some(Message::Failed(m)) = &s.message {
-                Text::new(m.clone()).tone(Tone::Bad).show(ui);
-            }
-        });
-        return;
-    };
+    let Some(doc) = &s.doc else { return welcome(ui, s) };
+    let env = Env::of(ui);
+    let w = env.words::<Words>();
     let view = doc.view();
     s.cache.update(doc.revision(), view, &s.language, &s.query, s.filter);
     let rows = &s.cache.rows;
     let lng = s.language.clone();
+    let counts = s.cache.languages.iter().find(|l| l.code == lng).map(|l| l.counts).unwrap_or_default();
+    let count = |label: &craft::ui::runtime::env::Label, n: usize| format!("{} {}", label.as_str(), env.format().integer(n as u64));
+    let filters = [
+        Entry::new(Filter::All, count(&w.all, counts.total)),
+        Entry::new(Filter::ToFix, count(&w.to_fix, counts.to_fix())),
+        Entry::new(Filter::Problems, count(&w.problems, counts.problem)),
+        Entry::new(Filter::Missing, count(&w.missing, counts.missing + counts.fallback)),
+    ];
     let columns = vec![
         ColumnSpec::new(KEY, w.key.clone(), ColumnWidth::Content).resizable(),
-        ColumnSpec::new(SOURCE, w.source.clone(), ColumnWidth::Content).resizable(),
-        ColumnSpec::new(TEXT, w.translation.clone(), ColumnWidth::Content).resizable(),
-        ColumnSpec::new(STATUS, w.status.clone(), ColumnWidth::Controls(4.0)),
+        ColumnSpec::new(SOURCE, w.source.clone(), ColumnWidth::fill(1.0)).resizable(),
+        ColumnSpec::new(TEXT, w.translation.clone(), ColumnWidth::fill(1.0)).resizable(),
+        ColumnSpec::new(STATUS, w.status.clone(), ColumnWidth::Content),
     ];
     let items = keyed(rows, |r: &rows::Row| r.id.clone());
-    Table::<String>::new(w.keys.clone(), columns).striped(true).empty(w.nothing.clone()).selection(Bind::bound(&mut s.keys)).show_items(
-        ui,
-        &items,
-        &mut |id, icx| {
-            let status = rows.iter().find(|r| r.id == *id).map_or(Status::Extra, |r| r.status);
-            ListRow::new(split_id(id).1.to_string())
-                .cells(icx.cells())
-                .striped(icx.row.striped)
-                .cell(SOURCE, source_text(view, id).to_string())
-                .cell(TEXT, view.text(&lng, id).unwrap_or_default().to_string())
-                .cell_status(STATUS, CellStatus::new(tone_of(status), status_word(&w, status)))
-        },
-    );
+    let name = language_name(&lng, &lng).unwrap_or_else(|| lng.clone());
+    Stack::new()
+        .fill()
+        .gap(Gap::Row)
+        .header(|ui, _| {
+            Line::new().pad(Pad::Tight).gap(Gap::Row).show(ui, |ui, _| {
+                Text::new(name.clone()).role(TypeRole::Heading).show(ui);
+                Segmented::new(w.show.clone(), Bind::bound(&mut s.filter), &filters).show(ui);
+            });
+        })
+        .show(ui, |ui, _| {
+            Table::<String>::new(w.keys.clone(), columns.clone())
+                .striped(true)
+                .empty(w.nothing.clone())
+                .selection(Bind::bound(&mut s.keys))
+                .show_items(ui, &items, &mut |id, icx| {
+                    let status = rows.iter().find(|r| r.id == *id).map_or(Status::Extra, |r| r.status);
+                    ListRow::new(split_id(id).1.to_string())
+                        .cells(icx.cells())
+                        .striped(icx.row.striped)
+                        .cell(SOURCE, source_text(view, id).to_string())
+                        .cell_muted(SOURCE)
+                        .cell(TEXT, view.text(&lng, id).unwrap_or_default().to_string())
+                        .cell_status(STATUS, CellStatus::new(tone_of(status), status_word(&w, status)))
+                });
+        });
+}
+
+fn spans_of(text: &str) -> Vec<Span<'static>> {
+    runs_of(text)
+        .into_iter()
+        .map(|r| {
+            let mut span = Span::new(r.text);
+            span.strong = r.strong;
+            span.italic = r.italic;
+            span.underline = r.underline;
+            span.strikethrough = r.strike;
+            span.mono = r.code;
+            span
+        })
+        .collect()
 }
 
 fn problem_text(w: &Words, p: &Problem) -> String {
@@ -574,7 +665,7 @@ fn preview_inputs(ui: &mut craft::egui::Ui, w: &Words, plan: &preview::Plan, inp
         Line::new().gap(Gap::Row).show(ui, |ui, _| {
             Text::new("count").role(TypeRole::Mono).show(ui);
             TextField::new("count", Bind::bound(&mut inputs.count)).show(ui);
-            Text::new(format!("{category:?}").to_lowercase()).shade(craft::ui::display::Shade::Muted).show(ui);
+            Text::new(format!("{category:?}").to_lowercase()).shade(Shade::Muted).show(ui);
         });
     }
     for v in &plan.vars {
@@ -606,7 +697,7 @@ fn preview_inputs(ui: &mut craft::egui::Ui, w: &Words, plan: &preview::Plan, inp
                 Some(f) => Some(f.to_string()),
             };
             if let Some(f) = shown {
-                Text::new(f).shade(craft::ui::display::Shade::Muted).show(ui);
+                Text::new(f).shade(Shade::Muted).show(ui);
             }
         });
     }
@@ -618,25 +709,28 @@ fn new_key_form(ui: &mut craft::egui::Ui, s: &mut State) {
     let namespaces: Vec<Entry<String>> = doc.view().namespaces.iter().map(|n| Entry::new(n.clone(), n.clone())).collect();
     let mut add = false;
     let mut cancel = false;
-    Stack::new().width(LeastWidth::DockColumn).sizing(Sizing::FillHeight).pad(Pad::Regular).gap(Gap::Stack).show(ui, |ui, _| {
-        Text::new(w.add_key.clone()).role(TypeRole::Title).show(ui);
-        if namespaces.len() > 1 {
-            Text::new(w.namespace.clone()).role(TypeRole::SectionCaption).show(ui);
-            Segmented::new(w.namespace.clone(), Bind::bound(&mut nk.ns), &namespaces).show(ui);
-        }
-        Text::new(w.key.clone()).role(TypeRole::SectionCaption).show(ui);
-        TextField::new(w.key.clone(), Bind::bound(&mut nk.key)).placeholder(w.key_hint.clone()).sizing(Sizing::FillWidth).show(ui);
-        Text::new(w.source_text.clone()).role(TypeRole::SectionCaption).show(ui);
-        TextField::new(w.source_text.clone(), Bind::bound(&mut nk.text)).lines(3).wraps().sizing(Sizing::FillWidth).show(ui);
-        Checkbox::new(Bind::bound(&mut nk.plural)).label(w.plural.clone()).show(ui);
-        if nk.taken {
-            Text::new(w.taken.clone()).tone(Tone::Bad).show(ui);
-        }
-        Line::new().gap(Gap::Row).show(ui, |ui, _| {
-            add = Button::new(w.add.clone()).variant(Variant::PRIMARY).enabled(!nk.key.trim().is_empty()).show(ui).clicked();
-            cancel = Button::new(w.cancel.clone()).show(ui).clicked();
-        });
-    });
+    Stack::new().width(LeastWidth::DockColumn).wrap_width(WrapWidth::Column).sizing(Sizing::FillHeight).pad(Pad::Regular).gap(Gap::Stack).show(
+        ui,
+        |ui, _| {
+            Text::new(w.add_key.clone()).role(TypeRole::Title).show(ui);
+            if namespaces.len() > 1 {
+                Text::new(w.namespace.clone()).role(TypeRole::SectionCaption).show(ui);
+                Segmented::new(w.namespace.clone(), Bind::bound(&mut nk.ns), &namespaces).show(ui);
+            }
+            Text::new(w.key.clone()).role(TypeRole::SectionCaption).show(ui);
+            TextField::new(w.key.clone(), Bind::bound(&mut nk.key)).placeholder(w.key_hint.clone()).sizing(Sizing::FillWidth).show(ui);
+            Text::new(w.source_text.clone()).role(TypeRole::SectionCaption).show(ui);
+            TextField::new(w.source_text.clone(), Bind::bound(&mut nk.text)).lines(3).wraps().sizing(Sizing::FillWidth).show(ui);
+            Checkbox::new(Bind::bound(&mut nk.plural)).label(w.plural.clone()).show(ui);
+            if nk.taken {
+                Text::new(w.taken.clone()).tone(Tone::Bad).show(ui);
+            }
+            Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                add = Button::new(w.add.clone()).variant(Variant::PRIMARY).enabled(!nk.key.trim().is_empty()).show(ui).clicked();
+                cancel = Button::new(w.cancel.clone()).show(ui).clicked();
+            });
+        },
+    );
     if cancel {
         s.new_key = None;
         return;
@@ -672,49 +766,52 @@ fn ai_form(ui: &mut craft::egui::Ui, s: &mut State) {
     let models: Vec<Entry<String>> = f.models.iter().map(|m| Entry::new(m.clone(), m.clone())).collect();
     let (mut test, mut save, mut close) = (false, false, false);
     let was = f.setup.provider.clone();
-    Stack::new().width(LeastWidth::DockColumn).pad(Pad::Regular).gap(Gap::Stack).scroll(Scroll::vertical()).show(ui, |ui, _| {
-        Text::new(w.ai_title.clone()).role(TypeRole::Title).show(ui);
-        Select::new(w.provider.clone(), Bind::bound(&mut f.setup.provider), &presets).show(ui);
-        Text::new(w.endpoint.clone()).role(TypeRole::SectionCaption).show(ui);
-        if f.setup.provider == ai::CLAUDE {
-            Text::new(f.setup.place().to_string()).role(TypeRole::Mono).show(ui);
-        } else {
-            TextField::new(w.endpoint.clone(), Bind::bound(&mut f.setup.endpoint)).mono().sizing(Sizing::FillWidth).show(ui);
-        }
-        Text::new(w.model.clone()).role(TypeRole::SectionCaption).show(ui);
-        TextField::new(w.model.clone(), Bind::bound(&mut f.setup.model)).mono().sizing(Sizing::FillWidth).show(ui);
-        if !models.is_empty() {
-            Select::new(w.models.clone(), Bind::bound(&mut f.setup.model), &models).show(ui);
-        }
-        Text::new(w.api_key.clone()).role(TypeRole::SectionCaption).show(ui);
-        let hint = if f.has_key {
-            w.key_saved.clone()
-        } else if f.setup.is_local() {
-            w.key_local.clone()
-        } else {
-            w.api_key.clone()
-        };
-        TextField::new(w.api_key.clone(), Bind::bound(&mut f.key)).masked().placeholder(hint).sizing(Sizing::FillWidth).show(ui);
-        let to = if f.setup.is_local() { w.stays.as_str().to_owned() } else { w.goes_to.fill(&[("host", &f.setup.host())]) };
-        Text::new(to).shade(craft::ui::display::Shade::Muted).show(ui);
-        match &f.tested {
-            Some(Ok(_)) => {
-                Text::new(w.works.clone()).tone(Tone::Good).show(ui);
+    Stack::new().width(LeastWidth::DockColumn).wrap_width(WrapWidth::Column).pad(Pad::Regular).gap(Gap::Stack).scroll(Scroll::vertical()).show(
+        ui,
+        |ui, _| {
+            Text::new(w.ai_title.clone()).role(TypeRole::Title).show(ui);
+            Select::new(w.provider.clone(), Bind::bound(&mut f.setup.provider), &presets).show(ui);
+            Text::new(w.endpoint.clone()).role(TypeRole::SectionCaption).show(ui);
+            if f.setup.provider == ai::CLAUDE {
+                Text::new(f.setup.place().to_string()).role(TypeRole::Mono).show(ui);
+            } else {
+                TextField::new(w.endpoint.clone(), Bind::bound(&mut f.setup.endpoint)).mono().sizing(Sizing::FillWidth).show(ui);
             }
-            Some(Err(why)) => {
-                Text::new(why.clone()).tone(Tone::Bad).show(ui);
+            Text::new(w.model.clone()).role(TypeRole::SectionCaption).show(ui);
+            TextField::new(w.model.clone(), Bind::bound(&mut f.setup.model)).mono().sizing(Sizing::FillWidth).show(ui);
+            if !models.is_empty() {
+                Select::new(w.models.clone(), Bind::bound(&mut f.setup.model), &models).show(ui);
             }
-            None => {}
-        }
-        if let Some(e) = &f.error {
-            Text::new(e.clone()).tone(Tone::Bad).show(ui);
-        }
-        Line::new().gap(Gap::Row).show(ui, |ui, _| {
-            save = Button::new(w.save.clone()).variant(Variant::PRIMARY).enabled(f.setup.ready()).show(ui).clicked();
-            test = Button::new(w.test.clone()).enabled(s.ai.testing.is_none() && !f.setup.endpoint.trim().is_empty()).show(ui).clicked();
-            close = Button::new(w.close.clone()).show(ui).clicked();
-        });
-    });
+            Text::new(w.api_key.clone()).role(TypeRole::SectionCaption).show(ui);
+            let hint = if f.has_key {
+                w.key_saved.clone()
+            } else if f.setup.is_local() {
+                w.key_local.clone()
+            } else {
+                w.api_key.clone()
+            };
+            TextField::new(w.api_key.clone(), Bind::bound(&mut f.key)).masked().placeholder(hint).sizing(Sizing::FillWidth).show(ui);
+            let to = if f.setup.is_local() { w.stays.as_str().to_owned() } else { w.goes_to.fill(&[("host", &f.setup.host())]) };
+            Text::new(to).shade(Shade::Muted).show(ui);
+            match &f.tested {
+                Some(Ok(_)) => {
+                    Text::new(w.works.clone()).tone(Tone::Good).show(ui);
+                }
+                Some(Err(why)) => {
+                    Text::new(why.clone()).tone(Tone::Bad).show(ui);
+                }
+                None => {}
+            }
+            if let Some(e) = &f.error {
+                Text::new(e.clone()).tone(Tone::Bad).show(ui);
+            }
+            Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                save = Button::new(w.save.clone()).variant(Variant::PRIMARY).enabled(f.setup.ready()).show(ui).clicked();
+                test = Button::new(w.test.clone()).enabled(s.ai.testing.is_none() && !f.setup.endpoint.trim().is_empty()).show(ui).clicked();
+                close = Button::new(w.close.clone()).show(ui).clicked();
+            });
+        },
+    );
     if f.setup.provider != was
         && let Some((_, endpoint, model)) = ai::PRESETS.iter().find(|(name, _, _)| *name == f.setup.provider)
     {
@@ -747,8 +844,8 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
     let w = Env::of(ui).words::<Words>();
     let lng = s.language.clone();
     let Some(id) = s.keys.lead.clone() else {
-        Stack::new().width(LeastWidth::DockColumn).pad(Pad::Regular).show(ui, |ui, _| {
-            Text::new(w.pick_key.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
+        Stack::new().width(LeastWidth::DockColumn).wrap_width(WrapWidth::Column).sizing(Sizing::FillHeight).pad(Pad::Regular).show(ui, |ui, _| {
+            Text::new(w.pick_key.clone()).shade(Shade::Muted).show(ui);
         });
         return;
     };
@@ -770,44 +867,69 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
     let mut translate = false;
     let is_source = lng == doc.view().source;
     let ai_ready = s.ai.setup.ready() && s.ai.job.is_none();
+    let source = doc.view().source.clone();
+    let name_of = |code: &str| language_name(code, code).unwrap_or_else(|| code.to_owned());
+    let status = status_of(doc.view(), &lng, &id, None);
     Stack::new()
         .width(LeastWidth::DockColumn)
         .wrap_width(WrapWidth::Column)
         .sizing(Sizing::FillHeight)
         .pad(Pad::Regular)
-        .gap(Gap::Stack)
+        .gap(Gap::Section)
         .scroll(Scroll::vertical())
+        .header(|ui, _| {
+            Stack::new().gap(Gap::Row).show(ui, |ui, _| {
+                Text::new(split_id(&id).1.to_string()).role(TypeRole::Title).show(ui);
+                Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                    Badge::new(split_id(&id).0.to_string()).show(ui);
+                    Badge::new(status_word(&w, status)).variant(Variant::look(Emphasis::Soft, tone_of(status))).show(ui);
+                });
+            });
+        })
+        .footer(|ui, _| {
+            Stack::new().gap(Gap::Row).show(ui, |ui, _| {
+                Line::new().gap(Gap::Row).show(ui, |ui, _| {
+                    if !is_source {
+                        translate = Button::new(w.translate_key.clone()).variant(Variant::PRIMARY).enabled(ai_ready).show(ui).clicked();
+                    }
+                    delete = Button::new(w.delete_key.clone()).variant(Variant::look(Emphasis::Ghost, Tone::Bad)).show(ui).clicked();
+                });
+                if !is_source && !s.ai.setup.ready() {
+                    Text::new(w.set_up.clone()).shade(Shade::Muted).show(ui);
+                }
+            });
+        })
         .show(ui, |ui, _| {
             let view = doc.view();
-            Text::new(split_id(&id).1.to_string()).role(TypeRole::Title).show(ui);
-            Text::new(split_id(&id).0.to_string()).shade(craft::ui::display::Shade::Muted).show(ui);
             if !is_source {
-                Text::new(w.source.clone()).role(TypeRole::SectionCaption).show(ui);
-                Text::new(source_text(view, &id).to_string()).show(ui);
+                Section::fixed(name_of(&source)).show(ui, |ui, _| {
+                    Text::new(source_text(view, &id).to_string()).show(ui);
+                });
             }
-            Text::new(w.translation.clone()).role(TypeRole::SectionCaption).show(ui);
-            let response = TextField::new(w.translation.clone(), Bind::bound(&mut s.draft.text)).lines(4).wraps().sizing(Sizing::FillWidth).show(ui);
-            edited = response.events.committed().is_some() || s.draft.text != view.text(&lng, &id).unwrap_or_default();
-            for p in problems_of(view, &lng, &id, Some(&s.draft.text)) {
-                Text::new(problem_text(&w, &p)).tone(Tone::Bad).show(ui);
-            }
-            if let Some((_, engine)) = &s.engine {
-                Text::new(w.preview.clone()).role(TypeRole::SectionCaption).show(ui);
-                Text::new(preview::render(view, engine, &plan, &s.inputs, now)).show(ui);
-                preview_inputs(ui, &w, &plan, &mut s.inputs);
-            }
-            if !is_source {
-                let mut on = is_identical(view, &lng, &id);
-                toggle = Checkbox::new(Bind::bound(&mut on)).label(w.same_on_purpose.clone()).show(ui).events.committed().is_some();
-            }
-            Line::new().gap(Gap::Row).show(ui, |ui, _| {
-                if !is_source {
-                    translate = Button::new(w.translate_key.clone()).enabled(ai_ready).show(ui).clicked();
-                }
-                delete = Button::new(w.delete_key.clone()).variant(Variant::DANGER).show(ui).clicked();
+            Section::fixed(name_of(&lng)).show(ui, |ui, _| {
+                Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
+                    let response =
+                        TextField::new(w.translation.clone(), Bind::bound(&mut s.draft.text)).lines(4).wraps().sizing(Sizing::FillWidth).show(ui);
+                    edited = response.events.committed().is_some() || s.draft.text != view.text(&lng, &id).unwrap_or_default();
+                    for p in problems_of(view, &lng, &id, Some(&s.draft.text)) {
+                        Notice::new(Tone::Bad, problem_text(&w, &p)).show(ui);
+                    }
+                    if !is_source {
+                        let mut on = is_identical(view, &lng, &id);
+                        toggle = Checkbox::new(Bind::bound(&mut on)).label(w.same_on_purpose.clone()).show(ui).events.committed().is_some();
+                    }
+                });
             });
-            if !is_source && !s.ai.setup.ready() {
-                Text::new(w.set_up.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
+            if let Some((_, engine)) = &s.engine {
+                Section::fixed(w.preview.clone()).show(ui, |ui, _| {
+                    Stack::new().fill_width().gap(Gap::Row).show(ui, |ui, _| {
+                        let shown = preview::render(view, engine, &plan, &s.inputs, now);
+                        Stack::new().fill_width().surface(SurfaceKind::Sunken).pad(Pad::Regular).show(ui, |ui, _| {
+                            Text::styled(spans_of(&shown)).role(TypeRole::BodyLarge).show(ui);
+                        });
+                        preview_inputs(ui, &w, &plan, &mut s.inputs);
+                    });
+                });
             }
         });
     let message = &mut s.message;
@@ -842,7 +964,7 @@ fn status_bar(ui: &mut craft::egui::Ui, s: &mut State) {
                 Text::new(doc.project().name.clone()).show(ui);
                 if !doc.skipped.is_empty() {
                     let n = doc.skipped.len() as u64;
-                    Text::new(w.skipped.text(n, &env.format().integer(n))).shade(craft::ui::display::Shade::Muted).show(ui);
+                    Text::new(w.skipped.text(n, &env.format().integer(n))).shade(Shade::Muted).show(ui);
                 }
                 Divider::vertical().show(ui);
                 if let Some(l) = s.cache.languages.iter().find(|l| l.code == s.language) {

@@ -3,12 +3,14 @@
 TranslationCraft is a desktop editor for i18next translation files. Open a folder, and it reads every JSON file under it by language and namespace. It shows what each language is missing or gets wrong, previews each text the way i18next renders it, and can translate with AI. Saving writes back only the files you changed, in their own formatting.
 
 ```text
-┌ Open · Save · Add key · Undo · Redo │ All · To fix · Problems · Missing │ ICU │ AI │ find ┐
-│ Add language   │ Key   Source                  Translation              Status │ Text   │
-│ Languages      │ hello Hello {{name}}          Merhaba {{name}}            ✓   │ Problems│
-│  en  Source    │ items {{count}} items         {{count}} öğe               ✓   │ Preview │
-│  tr  80% done  │ bye   Bye                                                 !   │         │
-└ project · language · done · unsaved files · AI progress                              ┘
+┌ Open · Save │ Undo · Redo │ Add key                              find │ AI · Translate missing ┐
+│ project, 6 keys   │ Türkçe  All 6 · To fix 4 · Problems 1 · Missing 3 │ game.info.rtp3          │
+│ Languages         │ Key    Source              Translation    Status │ common · Done           │
+│  en English Source│ hello  Hello {{name}}      Merhaba {{name}}  ✓   │ English: the source     │
+│  tr Türkçe  33% ▬ │ bye    Bye                                   !   │ Türkçe: text, problems  │
+│ Add language      │                                                  │ Preview: tags as styles │
+│ Project: ICU      │                                                  │ Translate with AI · Del │
+└ project · language · done · unsaved files · AI progress                                         ┘
 ```
 
 ## Features
@@ -24,7 +26,7 @@ TranslationCraft is a desktop editor for i18next translation files. Open a folde
 
   Each language gets the plural forms its own CLDR rules need.
 - **ICU MessageFormat**, as `i18next-icu` reads it: plural, selectordinal and select, number, date and time with named styles and skeletons, `offset:`, `#`, and apostrophe quoting. When a project's texts look like ICU, the status bar offers to read them that way.
-- **Preview**: each text rendered by a Rust port of i18next and `Intl`. You fill in its variables; a select argument is picked from its keys, and a count shows the plural category it lands in.
+- **Preview**: each text rendered by a Rust port of i18next and `Intl`, with its tags drawn as what they mean (`{b}`, `<b>` and `[b]` bold; italic, underline, strike-through, code; `<br/>` a line break). You fill in its variables; a select argument is picked from its keys, and a count shows the plural category it lands in.
 - **Checks**: each translation is held to its source:
   - the same variables
   - the same tags (HTML, `<Trans>`'s `<1>…</1>`, BBCode)
