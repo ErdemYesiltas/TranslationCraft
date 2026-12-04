@@ -142,6 +142,7 @@ fn lang_of(i18n: &I18n, code: &str) -> Lang {
 
 impl App {
     fn new(ctx: &craft::egui::Context, start: Option<PathBuf>) -> Self {
+        craft::ui::fonts::OnDemandFonts::new(Arc::new(craft::ui::fonts::SystemCandidates), None).install(ctx);
         let wake_ctx = ctx.clone();
         let (files, panels) = craft::dialogs::service::FileService::new(Wake::new(move || wake_ctx.request_repaint()));
         let (i18n, problems) = craft::i18n::I18n::new(CRAFT_I18N, CRAFT_I18N_OFFERED);
