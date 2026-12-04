@@ -947,8 +947,10 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
     let source = doc.view().source.clone();
     let name_of = |code: &str| language_name(code, code).unwrap_or_else(|| code.to_owned());
     let status = status_of(doc.view(), &lng, &id, None);
+    // At least a dock column, and wider by the preview box's padding: its text wraps at the column like every other,
+    // so the box takes the column plus its padding.
     Stack::new()
-        .width(LeastWidth::DockColumn)
+        .least_width(LeastWidth::DockColumn)
         .wrap_width(WrapWidth::Column)
         .sizing(Sizing::FillHeight)
         .pad(Pad::Regular)

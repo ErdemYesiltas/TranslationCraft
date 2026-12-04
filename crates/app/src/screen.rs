@@ -322,11 +322,11 @@ fn snapshot_png() {
         &[
             (
                 "en",
-                r#"{"game":{"info":{"rtp3":"When \"{b}Super Freespin Buy{/b}\" is active the {b}RTP{/b} is {b}%{{superBonusBuyRtp}}{/b}","title":"Hello {{name}}","bye":"Bye","item_one":"{{count}} item","item_other":"{{count}} items","rich":"Tap <b>Spin</b> to <i>start</i><br/>Good luck [u]friend[/u], {s}old{/s} <code>x = 1</code>"}}}"#,
+                r#"{"game":{"info":{"rtp3":"When \"{b}Super Freespin Buy{/b}\" is active the {b}RTP{/b} is {b}%{{superBonusBuyRtp}}{/b}","title":"Hello {{name}}","bye":"Bye","item_one":"{{count}} item","item_other":"{{count}} items","intro":"Toggles the introductory screen {b}ON{/b} and {b}OFF{/b}.","rich":"Tap <b>Spin</b> to <i>start</i><br/>Good luck [u]friend[/u], {s}old{/s} <code>x = 1</code>"}}}"#,
             ),
             (
                 "tr",
-                r#"{"game":{"info":{"rtp3":"\"{b}Süper Freespin Satın Al{/b}\" aktifken {b}RTP{/b} değeri: {b}%{{superBonusBuyRtp}}{/b}","title":"Merhaba","item_one":"{{count}} öğe"}}}"#,
+                r#"{"game":{"info":{"rtp3":"\"{b}Süper Freespin Satın Al{/b}\" aktifken {b}RTP{/b} değeri: {b}%{{superBonusBuyRtp}}{/b}","title":"Merhaba","item_one":"{{count}} öğe","intro":"Tanıtım ekranını {b}AÇAR{/b} ve {b}KAPATIR{/b}.\nGiriş ekranını {b}AÇIK{/b} ve {b}KAPALI{/b} olarak değiştirir."}}}"#,
             ),
         ],
     );
@@ -392,4 +392,24 @@ fn snapshot_png() {
         pixel.0[3] = 255;
     }
     image.save(std::env::var("SNAP_OUT").unwrap()).unwrap();
+}
+
+#[test]
+fn the_inspector_s_buttons_are_never_cut_off() {
+    let dir = folder(
+        "cut",
+        &[
+            ("en", r#"{"intro":"Toggles the introductory screen {b}ON{/b} and {b}OFF{/b}."}"#),
+            ("tr", r#"{"intro":"Tanıtım ekranını {b}AÇAR{/b} ve {b}KAPATIR{/b}.\nGiriş ekranını {b}AÇIK{/b} ve {b}KAPALI{/b} olarak değiştirir."}"#),
+        ],
+    );
+    let (mut f, _) = app_at(dir);
+    craft::ui::fonts::UiFonts::new(&craft::ui::fonts::I18nScripts).install(f.ctx());
+    f.window(Vec2::new(1100.0, 700.0)).settle();
+    let row = f.by_label("intro").expect("the intro row");
+    f.click(&row).settle();
+    let button = f.by_label("Delete key").expect("a Delete key button").rect;
+    let shapes = f.frame_clipped_shapes();
+    let clips: Vec<_> = shapes.iter().filter(|(_, s)| s.visual_bounding_rect().intersects(button)).map(|(c, _)| *c).collect();
+    assert!(!clips.is_empty() && clips.iter().all(|c| c.contains_rect(button.shrink(1.0))), "{button:?} under {clips:?}");
 }
