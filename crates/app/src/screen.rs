@@ -189,3 +189,33 @@ fn a_wrong_key_stops_the_run_and_says_why() {
     assert!(shows(&f, "provider rejected the request: authentication failed"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
     assert!(f.by_label("Apply 0 texts").is_some());
 }
+
+#[test]
+fn opening_another_folder_drops_the_running_job() {
+    let (mut f, state) = app("ai-open");
+    state.borrow_mut().ai.setup.model = "echo-1".into();
+    state.borrow_mut().ai.keys.put("https://api.anthropic.com/v1", "sk-test").unwrap();
+    fire(&mut state.borrow_mut(), AppCommand::TranslateMissing);
+    assert!(state.borrow().ai.job.is_some());
+    open(&mut state.borrow_mut(), project("ai-open-other"));
+    until_done(&mut f, &state);
+    assert!(state.borrow().ai.review.is_none());
+    assert_eq!(text_of(&state, "tr", "common:bye"), None);
+}
+
+#[test]
+fn a_text_typed_while_the_job_ran_comes_unticked() {
+    let (mut f, state) = app("ai-typed");
+    state.borrow_mut().ai.setup.model = "echo-1".into();
+    state.borrow_mut().ai.keys.put("https://api.anthropic.com/v1", "sk-test").unwrap();
+    fire(&mut state.borrow_mut(), AppCommand::TranslateMissing);
+    if let Some(doc) = &mut state.borrow_mut().doc {
+        doc.edit("typed", |p| translationcraft_core::project::set_text(p, "tr", "common:bye", Some("Güle güle"))).unwrap();
+    }
+    until_done(&mut f, &state);
+    let s = state.borrow();
+    let review = s.ai.review.as_ref().expect("a review");
+    assert_eq!(review.picks.iter().map(|p| p.take).collect::<Vec<_>>(), [false]);
+    drop(s);
+    assert!(shows(&f, "Changed since; applying replaces it."));
+}

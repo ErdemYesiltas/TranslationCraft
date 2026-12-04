@@ -212,6 +212,10 @@ fn open(s: &mut State, folder: PathBuf) {
             s.language = doc.view().languages.iter().find(|l| **l != doc.view().source).cloned().unwrap_or_else(|| doc.view().source.clone());
             s.languages = Selection::single(s.language.clone());
             s.keys = Selection::default();
+            if let Some(job) = s.ai.job.take() {
+                job.cancel();
+            }
+            s.ai.review = None;
             s.draft = Draft::default();
             s.new_key = None;
             s.cache = Cache::default();
@@ -294,7 +298,7 @@ impl ShellApp for App {
 }
 
 fn shell(ui: &mut craft::egui::Ui, state: &mut State) {
-    state.ai.poll();
+    state.ai.poll(state.doc.as_ref().map(Doc::view));
     let has_doc = state.doc.is_some();
     AppShell::new(WindowKey::main())
         .window_title("TranslationCraft")
@@ -467,7 +471,9 @@ fn review(ui: &mut craft::egui::Ui, s: &mut State) {
     });
     if apply {
         let lng = r.lng.clone();
-        let picks: Vec<(String, String)> = r.picks.iter().filter(|p| p.take).map(|p| (p.id.clone(), p.text.clone())).collect();
+        let known = doc.view().ids.get(&lng).cloned().unwrap_or_default();
+        let picks: Vec<(String, String)> =
+            r.picks.iter().filter(|p| p.take && known.contains(&p.id)).map(|p| (p.id.clone(), p.text.clone())).collect();
         report(&mut s.message, doc.edit(&format!("ai {lng}"), |p| picks.iter().try_fold(p.clone(), |p, (id, t)| set_text(&p, &lng, id, Some(t)))));
         s.draft = Draft::default();
     }
@@ -633,7 +639,11 @@ fn ai_form(ui: &mut craft::egui::Ui, s: &mut State) {
         Text::new(w.ai_title.clone()).role(TypeRole::Title).show(ui);
         Select::new(w.provider.clone(), Bind::bound(&mut f.setup.provider), &presets).show(ui);
         Text::new(w.endpoint.clone()).role(TypeRole::SectionCaption).show(ui);
-        TextField::new(w.endpoint.clone(), Bind::bound(&mut f.setup.endpoint)).mono().sizing(Sizing::FillWidth).show(ui);
+        if f.setup.provider == ai::CLAUDE {
+            Text::new(f.setup.place().to_string()).role(TypeRole::Mono).show(ui);
+        } else {
+            TextField::new(w.endpoint.clone(), Bind::bound(&mut f.setup.endpoint)).mono().sizing(Sizing::FillWidth).show(ui);
+        }
         Text::new(w.model.clone()).role(TypeRole::SectionCaption).show(ui);
         TextField::new(w.model.clone(), Bind::bound(&mut f.setup.model)).mono().sizing(Sizing::FillWidth).show(ui);
         if !models.is_empty() {
@@ -675,7 +685,8 @@ fn ai_form(ui: &mut craft::egui::Ui, s: &mut State) {
         f.setup.model = model.to_string();
         f.models.clear();
         f.tested = None;
-        f.has_key = s.ai.keys.get(endpoint).ok().flatten().is_some();
+        f.key.clear();
+        f.has_key = s.ai.keys.get(f.setup.place()).ok().flatten().is_some();
     }
     if test {
         s.ai.test();

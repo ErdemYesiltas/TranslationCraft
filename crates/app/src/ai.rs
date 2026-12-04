@@ -45,13 +45,18 @@ impl Setup {
         !self.endpoint.trim().is_empty() && !self.model.trim().is_empty()
     }
 
+    /// Where requests go, which is also the keychain slot of its key: Claude's is fixed.
+    pub fn place(&self) -> &str {
+        if self.provider == CLAUDE { CLAUDE_ENDPOINT } else { self.endpoint.trim() }
+    }
+
     pub fn is_local(&self) -> bool {
         self.provider != CLAUDE && OpenAiCompat::new(self.endpoint.trim(), None, "").is_local()
     }
 
     /// The host texts are sent to.
     pub fn host(&self) -> String {
-        let e = self.endpoint.trim();
+        let e = self.place();
         let rest = e.split_once("://").map_or(e, |(_, r)| r);
         rest.split(['/', '?', '#']).next().unwrap_or(rest).to_string()
     }
@@ -97,7 +102,7 @@ impl Provider for Claude {
     fn complete(&mut self, prompt: &str, opts: &GenOpts) -> Result<String, AiError> {
         let mut body = serde_json::json!({
             "model": self.model,
-            "max_tokens": opts.max_tokens,
+            "max_tokens": opts.max_tokens.max(16_000),
             "messages": [{"role": "user", "content": prompt}],
         });
         let mut req = Self::agent()
@@ -258,7 +263,7 @@ impl Job {
         let l = lng.clone();
         let (rx, cancel) = spawn(
             move |send, cancel| {
-                let key = keys.get(&setup.endpoint).ok().flatten();
+                let key = keys.get(setup.place()).ok().flatten();
                 let mut provider = connect(&setup, key);
                 let out = translate(
                     &view,
@@ -319,10 +324,18 @@ pub struct Review {
 }
 
 impl Review {
-    pub fn of(job: &Job, out: Translated) -> Self {
+    /// A text changed while the job ran comes unticked: applying it would replace the user's own.
+    pub fn of(job: &Job, out: Translated, view: Option<&View>) -> Self {
         let before = |id: &str| job.before.iter().find(|(i, _)| i == id).and_then(|(_, t)| t.clone());
-        let picks =
-            out.suggestions.into_iter().map(|s| Pick { take: s.problems.is_empty(), before: before(&s.id), id: s.id, text: s.text }).collect();
+        let picks = out
+            .suggestions
+            .into_iter()
+            .map(|s| {
+                let before = before(&s.id);
+                let same = view.is_none_or(|v| v.text(&job.lng, &s.id).map(str::to_owned) == before);
+                Pick { take: s.problems.is_empty() && same, before, id: s.id, text: s.text }
+            })
+            .collect();
         Self { lng: job.lng.clone(), picks, failed: out.failed.len(), stopped: out.stopped }
     }
 }
@@ -367,13 +380,13 @@ impl Default for Ai {
 
 impl Ai {
     pub fn open_form(&mut self) {
-        let has_key = self.keys.get(&self.setup.endpoint).ok().flatten().is_some();
+        let has_key = self.keys.get(self.setup.place()).ok().flatten().is_some();
         self.form = Some(Form { setup: self.setup.clone(), key: String::new(), has_key, models: Vec::new(), tested: None, error: None });
     }
 
     pub fn test(&mut self) {
         let Some(f) = &mut self.form else { return };
-        let key = if f.key.is_empty() { self.keys.get(&f.setup.endpoint).ok().flatten() } else { Some(f.key.clone()) };
+        let key = if f.key.is_empty() { self.keys.get(f.setup.place()).ok().flatten() } else { Some(f.key.clone()) };
         f.tested = None;
         self.testing = Some(Job::test(f.setup.clone(), key, Arc::clone(&self.connect), Arc::clone(&self.wake)));
     }
@@ -381,7 +394,7 @@ impl Ai {
     pub fn save(&mut self) {
         let Some(f) = &mut self.form else { return };
         if !f.key.is_empty()
-            && let Err(e) = self.keys.put(&f.setup.endpoint, &f.key)
+            && let Err(e) = self.keys.put(f.setup.place(), &f.key)
         {
             f.error = Some(e);
             return;
@@ -406,12 +419,12 @@ impl Ai {
         ));
     }
 
-    pub fn poll(&mut self) {
+    pub fn poll(&mut self, view: Option<&View>) {
         if let Some(job) = &mut self.job {
             let mut done = false;
             for e in job.events() {
                 if let Event::Done(out) = e {
-                    self.review = Some(Review::of(job, out));
+                    self.review = Some(Review::of(job, out, view));
                     done = true;
                 }
             }
