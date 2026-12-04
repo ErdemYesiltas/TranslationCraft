@@ -131,3 +131,95 @@ pub fn paired_tags_of(text: &str, interpolation_prefix: &str) -> Vec<String> {
 pub fn has_markup(text: &str) -> bool {
     parse_markup(text).iter().any(|n| matches!(n, Node::Tag(_)))
 }
+
+/// A stretch of a text as it reads with its markup applied, in the styles whose meaning is known.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Run {
+    pub text: String,
+    pub strong: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub code: bool,
+}
+
+/// The text with its tags read as styles: bold, italic, underline, strike-through and code, and a line
+/// break for `br` and `hr`. Any other tag is dropped and what it wraps reads plain.
+pub fn runs_of(text: &str) -> Vec<Run> {
+    fn push(out: &mut Vec<Run>, style: &Run, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        match out.last_mut() {
+            Some(last) if Run { text: String::new(), ..last.clone() } == *style => last.text.push_str(text),
+            _ => out.push(Run { text: text.to_string(), ..style.clone() }),
+        }
+    }
+    fn walk(nodes: &[Node], style: &Run, out: &mut Vec<Run>) {
+        for n in nodes {
+            match n {
+                Node::Text(t) => push(out, style, t),
+                Node::Tag(t) if t.end.is_empty() => {
+                    if t.name == "br" || t.name == "hr" {
+                        push(out, style, "\n");
+                    }
+                }
+                Node::Tag(t) => {
+                    let mut inner = style.clone();
+                    match t.name.as_str() {
+                        "b" | "strong" => inner.strong = true,
+                        "i" | "em" => inner.italic = true,
+                        "u" | "ins" => inner.underline = true,
+                        "s" | "strike" | "del" => inner.strike = true,
+                        "code" | "kbd" => inner.code = true,
+                        _ => {}
+                    }
+                    walk(&t.children, &inner, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&parse_markup(text), &Run::default(), &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(text: &str) -> Run {
+        Run { text: text.to_string(), ..Run::default() }
+    }
+
+    fn bold(text: &str) -> Run {
+        Run { strong: true, ..run(text) }
+    }
+
+    #[test]
+    fn braces_read_as_bold_and_a_lone_brace_stays_text() {
+        let runs = runs_of(r#""{b}Süper Freespin Satın Al{/b}" aktifken {b}RTP{/b} değeri: {b}%{superBonusBuyRtp}{/b}"#);
+        assert_eq!(
+            runs,
+            [run("\""), bold("Süper Freespin Satın Al"), run("\" aktifken "), bold("RTP"), run(" değeri: "), bold("%{superBonusBuyRtp}")]
+        );
+    }
+
+    #[test]
+    fn styles_nest_breaks_break_and_unknown_tags_read_plain() {
+        let runs = runs_of("Tap <b>Spin <i>now</i></b><br/>[u]friend[/u] <1>here</1> [color=red]red[/color] {s}x{/s}");
+        assert_eq!(
+            runs,
+            [
+                run("Tap "),
+                bold("Spin "),
+                Run { italic: true, ..bold("now") },
+                run("\n"),
+                Run { underline: true, ..run("friend") },
+                run(" here red "),
+                Run { strike: true, ..run("x") },
+            ]
+        );
+        assert_eq!(runs_of("<b>open"), [run("<b>open")]);
+    }
+}
