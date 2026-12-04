@@ -1,0 +1,59 @@
+# Türkçe (tr) catalog for TranslationCraft. Columns: context <TAB> English <TAB> translation.
+
+	Open Folder…	Klasör Aç…
+	Open a Folder of Translations	Çeviri Klasörü Aç
+	Save	Kaydet
+	Undo	Geri Al
+	Redo	Yinele
+	Find	Bul
+	Words, "a phrase", -not, key: source: text:	Kelimeler, "tam ifade", -hariç, key: source: text:
+	Show	Göster
+	All	Tümü
+	To fix	Düzeltilecek
+	Problems	Sorunlar
+	Missing	Eksik
+	Languages	Diller
+	Keys	Anahtarlar
+	Key	Anahtar
+	Source	Kaynak
+	Translation	Çeviri
+	Status	Durum
+	No keys here	Burada anahtar yok
+	Open a folder of i18next translation files	i18next çeviri dosyalarının olduğu bir klasör aç
+	TranslationCraft reads every JSON file under it, by language and namespace, and saves only what you change.	TranslationCraft altındaki her JSON dosyasını dile ve namespace'e göre okur, yalnızca değiştirdiğini kaydeder.
+	i18next output	i18next çıktısı
+	Same as the source on purpose	Bilerek kaynakla aynı
+	Delete key	Anahtarı sil
+	Pick a key to translate it	Çevirmek için bir anahtar seç
+	Add key	Anahtar ekle
+	Namespace	Namespace
+	key.path	anahtar.yolu
+	Text in the source language	Kaynak dildeki metin
+	Plural	Çoğul
+	Add	Ekle
+	Cancel	Vazgeç
+	This key already exists.	Bu anahtar zaten var.
+	Add language	Dil ekle
+	Language code, like de or pt-BR	Dil kodu, örneğin de ya da pt-BR
+	Not a language code.	Bu bir dil kodu değil.
+	This language is already here.	Bu dil zaten var.
+	Make source language	Kaynak dil yap
+	{percent}% done	%{percent} tamam
+	Variables {found}; the source has {wanted}.	Değişkenler {found}; kaynakta {wanted}.
+	Tags {found}; the source has {wanted}.	Etiketler {found}; kaynakta {wanted}.
+	A double space the source doesn't have.	Kaynakta olmayan çift boşluk.
+	A space at the start or end that the source doesn't have, or the other way round.	Başta ya da sonda kaynakta olmayan bir boşluk var, ya da tersi.
+	A suffix glued to a variable breaks when the value changes; rebuild the sentence.	Değişkene yapışık ek, değer değişince bozulur; cümleyi yeniden kur.
+	Nests {found}, which isn't a key: i18next shows the key itself.	İç içe çağrılan {found} bir anahtar değil: i18next anahtarın kendisini gösterir.
+	none	yok
+	Done	Tamam
+	Falls back	Yedeğe düşüyor
+	Same as source	Kaynakla aynı
+	Problem	Sorun
+	Extra	Fazla
+	System language	Sistem dili
+	Interface language	Arayüz dili
+@plural	{n} file unsaved|{n} files unsaved	{n} dosya kaydedilmedi|{n} dosya kaydedilmedi
+@plural	{n} file left out|{n} files left out	{n} dosya dışarıda kaldı|{n} dosya dışarıda kaldı
+@plural	{n} file saved|{n} files saved	{n} dosya kaydedildi|{n} dosya kaydedildi
+@id	language.name	Türkçe

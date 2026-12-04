@@ -1,6 +1,7 @@
 mod commands;
 mod doc;
 mod history;
+mod prefs;
 mod rows;
 mod words;
 
@@ -8,6 +9,8 @@ use commands::AppCommand;
 use craft::behavior::placement::Defaults;
 use craft::behavior::{ColumnKey, ColumnWidth, IconId, Selection, keyed};
 use craft::host::{AppInfo, Host, PickId, PickRequest, Picked, Wake};
+use craft::i18n::{I18n, Lang};
+use craft::settings::{Location, SettingsStore};
 use craft::theme::variant::Tone;
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{Button, IconButton};
@@ -19,6 +22,7 @@ use craft::ui::contract::{
 use craft::ui::display::{Divider, Text};
 use craft::ui::layout_components::{Row as Line, Stack};
 use craft::ui::list::{CellStatus, List, ListRow};
+use craft::ui::pickers::Select;
 use craft::ui::runtime::env::{Env, RootEnv, WindowKey};
 use craft::ui::runtime::frame::{FrameInput, FrameOutput};
 use craft::ui::shell::app::{AppSpec, ShellApp, run};
@@ -28,15 +32,20 @@ use craft::ui::style::{TypeRole, Variant};
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
 use doc::Doc;
+use prefs::Prefs;
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use rows::{Cache, Filter};
 use std::path::PathBuf;
 use std::sync::Arc;
+use translationcraft_core::checks::{Kind, Problem};
 use translationcraft_core::engine::Engine;
+use translationcraft_core::lang::{format_code, is_language};
 use translationcraft_core::plurals::{Category, select};
-use translationcraft_core::project::{View, delete_key, engine_of, set_text, split_id, toggle_identical};
+use translationcraft_core::project::{View, add_key, add_language, delete_key, engine_of, id_of, set_source, set_text, split_id, toggle_identical};
 use translationcraft_core::status::{Status, is_identical, problems_of, source_text};
 use words::Words;
+
+include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
 
 const INFO: AppInfo = AppInfo { id: "translationcraft", name: "TranslationCraft", version: env!("CARGO_PKG_VERSION") };
 
@@ -68,6 +77,22 @@ struct Draft {
     text: String,
 }
 
+/// The add-key form, open in the inspector's place.
+#[derive(Default)]
+struct NewKey {
+    ns: String,
+    key: String,
+    text: String,
+    plural: bool,
+    taken: bool,
+}
+
+/// The last thing the status bar reports.
+enum Message {
+    Saved(u64),
+    Failed(String),
+}
+
 #[derive(Default)]
 struct State {
     doc: Option<Doc>,
@@ -77,55 +102,84 @@ struct State {
     keys: Selection<String>,
     languages: Selection<String>,
     draft: Draft,
+    new_key: Option<NewKey>,
+    new_language: String,
+    language_error: Option<craft::ui::runtime::env::Label>,
     cache: Cache,
     engine: Option<(u64, Engine)>,
-    message: Option<String>,
+    message: Option<Message>,
     pick: Option<PickId>,
     open_asked: bool,
+    /// The folder just opened, for the recent list.
+    opened: Option<PathBuf>,
+    /// The interface language's code, empty for the system's, and the ones to pick from.
+    ui_language: String,
+    ui_languages: Vec<(String, String)>,
 }
 
 struct App {
     state: State,
     root: RootEnv,
     host: Arc<Host>,
+    i18n: Arc<I18n>,
+    prefs: SettingsStore<Prefs>,
     panels: craft::dialogs::service::FilePanels,
+}
+
+fn lang_of(i18n: &I18n, code: &str) -> Lang {
+    if code.is_empty() { i18n.system_lang() } else { i18n.from_code(code).unwrap_or(Lang::EN) }
 }
 
 impl App {
     fn new(ctx: &craft::egui::Context, start: Option<PathBuf>) -> Self {
         let wake_ctx = ctx.clone();
         let (files, panels) = craft::dialogs::service::FileService::new(Wake::new(move || wake_ctx.request_repaint()));
-        let host = Host::builder(INFO).files(Arc::new(files)).build();
+        let (i18n, problems) = craft::i18n::I18n::new(CRAFT_I18N, CRAFT_I18N_OFFERED);
+        for p in problems {
+            eprintln!("translations: {p}");
+        }
+        let i18n = Arc::new(i18n);
+        let (prefs, _) = SettingsStore::<Prefs>::open(Location::Auto);
+        let host = Host::builder(INFO).i18n(Arc::clone(&i18n)).lang(lang_of(&i18n, &prefs.get().language)).files(Arc::new(files)).build();
         host.clone().install(ctx);
-        let mut state = State::default();
-        if let Some(folder) = start {
+        let mut state = State {
+            ui_language: prefs.get().language.clone(),
+            ui_languages: i18n.languages().into_iter().map(|l| (i18n.code(l).to_owned(), i18n.name(l).to_owned())).collect(),
+            ..State::default()
+        };
+        if let Some(folder) = start.or_else(|| prefs.get().recent.first().filter(|f| f.is_dir()).cloned()) {
             open(&mut state, folder);
         }
-        App { state, root: RootEnv::default(), host: Arc::new(host), panels }
+        App { state, root: RootEnv::default(), host: Arc::new(host), i18n, prefs, panels }
     }
+}
 
-    fn run(&mut self, command: AppCommand) {
-        let s = &mut self.state;
-        match command {
-            AppCommand::OpenFolder => s.open_asked = true,
-            AppCommand::Save => save(s),
-            AppCommand::Undo => {
-                if let Some(doc) = &mut s.doc {
-                    report(s.message.get_or_insert_default(), doc.undo());
-                }
+fn fire(s: &mut State, command: AppCommand) {
+    match command {
+        AppCommand::OpenFolder => s.open_asked = true,
+        AppCommand::Save => save(s),
+        AppCommand::AddKey => {
+            if let Some(doc) = &s.doc {
+                let ns = doc.view().namespaces.first().cloned().unwrap_or_default();
+                s.new_key = Some(NewKey { ns, ..NewKey::default() });
             }
-            AppCommand::Redo => {
-                if let Some(doc) = &mut s.doc {
-                    report(s.message.get_or_insert_default(), doc.redo());
-                }
+        }
+        AppCommand::Undo => {
+            if let Some(doc) = &mut s.doc {
+                report(&mut s.message, doc.undo());
+            }
+        }
+        AppCommand::Redo => {
+            if let Some(doc) = &mut s.doc {
+                report(&mut s.message, doc.redo());
             }
         }
     }
 }
 
-fn report<E: std::fmt::Display>(message: &mut String, result: Result<(), E>) {
+fn report<E: std::fmt::Display>(message: &mut Option<Message>, result: Result<(), E>) {
     if let Err(e) = result {
-        *message = e.to_string();
+        *message = Some(Message::Failed(e.to_string()));
     }
 }
 
@@ -136,20 +190,22 @@ fn open(s: &mut State, folder: PathBuf) {
             s.languages = Selection::single(s.language.clone());
             s.keys = Selection::default();
             s.draft = Draft::default();
+            s.new_key = None;
             s.cache = Cache::default();
             s.engine = None;
             s.message = None;
             s.doc = Some(doc);
+            s.opened = Some(folder);
         }
-        Err(e) => s.message = Some(format!("{}: {e}", folder.display())),
+        Err(e) => s.message = Some(Message::Failed(format!("{}: {e}", folder.display()))),
     }
 }
 
 fn save(s: &mut State) {
     let Some(doc) = &mut s.doc else { return };
     s.message = Some(match doc.save() {
-        Ok(n) => format!("{n} saved"),
-        Err(e) => e.to_string(),
+        Ok(n) => Message::Saved(n as u64),
+        Err(e) => Message::Failed(e.to_string()),
     });
 }
 
@@ -161,15 +217,27 @@ impl ShellApp for App {
     fn output(&mut self, output: FrameOutput) {
         for fired in output.fired {
             if let Some(c) = AppCommand::from_ref(&fired.command) {
-                self.run(c);
+                fire(&mut self.state, c);
             }
         }
     }
 
-    fn logic(&mut self, _ctx: &craft::egui::Context) {
+    fn logic(&mut self, ctx: &craft::egui::Context) {
         let s = &mut self.state;
+        if let Some(folder) = s.opened.take() {
+            self.prefs.update(|p| p.opened(&folder));
+        }
+        if s.ui_language != self.prefs.get().language {
+            let code = s.ui_language.clone();
+            self.prefs.update(|p| p.language.clone_from(&code));
+            let host = self.host.with_lang(lang_of(&self.i18n, &code));
+            host.clone().install(ctx);
+            self.host = Arc::new(host);
+        }
+        let _ = self.prefs.tick(std::time::Instant::now());
         if std::mem::take(&mut s.open_asked) && s.pick.is_none() {
-            s.pick = Some(self.host.files().pick(PickRequest::folder("project").title("Open Folder")));
+            s.pick =
+                Some(self.host.files().pick(PickRequest::folder("project").title(self.host.words().set::<Words>().open_title.as_str().to_owned())));
         }
         if let Some(answer) = s.pick.and_then(|id| self.host.files().take_answer(id)) {
             s.pick = None;
@@ -179,37 +247,36 @@ impl ShellApp for App {
                         open(s, folder);
                     }
                 }
-                Picked::Unavailable(why) | Picked::Failed(why) => s.message = Some(why),
+                Picked::Unavailable(why) | Picked::Failed(why) => s.message = Some(Message::Failed(why)),
                 _ => {}
             }
         }
     }
 
     fn close_requested(&mut self) -> CloseDecision {
+        if let Err(e) = self.prefs.flush() {
+            eprintln!("settings: {e}");
+        }
         CloseDecision::Close
     }
 
     fn ui(&mut self, ui: &mut craft::egui::Ui) {
-        let has_doc = self.state.doc.is_some();
-        AppShell::new(WindowKey::main())
-            .window_title("TranslationCraft")
-            .options_bar(true, |_| None, |ui, _, s: &mut State| toolbar(ui, s))
-            .start(
-                Slot::new("languages").size(SlotSize::Content).visible(has_doc).label("Languages"),
-                |_| None,
-                |ui, _, s: &mut State| languages(ui, s),
-            )
-            .end(
-                Slot::new("inspector").size(SlotSize::Content).visible(has_doc).label("Inspector"),
-                |_| None,
-                |ui, _, s: &mut State| inspector(ui, s),
-            )
-            .status(true, |_| None, |ui, _, s: &mut State| status_bar(ui, s))
-            .body_label("Keys")
-            .body(|ui, cx, s: &mut State| body(ui, cx, s))
-            .show(ui, &mut self.state);
+        shell(ui, &mut self.state);
         self.panels.pump(None::<&NoWindow>);
     }
+}
+
+fn shell(ui: &mut craft::egui::Ui, state: &mut State) {
+    let has_doc = state.doc.is_some();
+    AppShell::new(WindowKey::main())
+        .window_title("TranslationCraft")
+        .options_bar(true, |_| None, |ui, _, s: &mut State| toolbar(ui, s))
+        .start(Slot::new("languages").size(SlotSize::Content).visible(has_doc).label("Languages"), |_| None, |ui, _, s: &mut State| languages(ui, s))
+        .end(Slot::new("inspector").size(SlotSize::Content).visible(has_doc).label("Inspector"), |_| None, |ui, _, s: &mut State| inspector(ui, s))
+        .status(true, |_| None, |ui, _, s: &mut State| status_bar(ui, s))
+        .body_label("Keys")
+        .body(|ui, cx, s: &mut State| body(ui, cx, s))
+        .show(ui, state);
 }
 
 fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
@@ -231,6 +298,7 @@ fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
         .show(ui, |ui, _| {
             IconButton::command(IconId::new("folder_open"), AppCommand::OpenFolder).show(ui);
             IconButton::command(IconId::new("save"), AppCommand::Save).enabled(unsaved).show(ui);
+            IconButton::command(IconId::new("plus"), AppCommand::AddKey).enabled(s.doc.is_some()).show(ui);
             Divider::vertical().show(ui);
             IconButton::command(IconId::new("undo"), AppCommand::Undo).enabled(can_undo).show(ui);
             IconButton::command(IconId::new("redo"), AppCommand::Redo).enabled(can_redo).show(ui);
@@ -263,12 +331,26 @@ fn tone_of(s: Status) -> Tone {
 }
 
 fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
-    let Some(doc) = &s.doc else { return };
+    let Some(doc) = &mut s.doc else { return };
     let w = Env::of(ui).words::<Words>();
     s.cache.update(doc.revision(), doc.view(), &s.language, &s.query, s.filter);
     let langs = &s.cache.languages;
     let source = doc.view().source.clone();
-    Stack::new().width(LeastWidth::SideMenu).sizing(Sizing::FillHeight).pad(Pad::Tight).show(ui, |ui, _| {
+    let mut add = false;
+    let mut make_source = false;
+    Stack::new().width(LeastWidth::SideMenu).sizing(Sizing::FillHeight).pad(Pad::Tight).gap(Gap::Stack).show(ui, |ui, _| {
+        Text::new(w.add_language.clone()).role(TypeRole::SectionCaption).show(ui);
+        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+            let field = TextField::new(w.add_language.clone(), Bind::bound(&mut s.new_language)).placeholder(w.language_hint.clone()).show(ui);
+            let entered = field.events.committed().is_some() && !s.new_language.trim().is_empty();
+            add = Button::new(w.add.clone()).enabled(!s.new_language.trim().is_empty()).show(ui).clicked() || entered;
+        });
+        if let Some(e) = &s.language_error {
+            Text::new(e.clone()).tone(Tone::Bad).show(ui);
+        }
+        if s.language != source {
+            make_source = Button::new(w.make_source.clone()).show(ui).clicked();
+        }
         Text::new(w.languages.clone()).role(TypeRole::SectionCaption).show(ui);
         let items = keyed(langs, |l: &rows::LangRow| l.code.clone());
         List::<String>::new(w.languages.clone()).select(SelectMode::Single).sizing(Sizing::Fill).selection(Bind::bound(&mut s.languages)).show_items(
@@ -285,6 +367,23 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
             },
         );
     });
+    if add {
+        let code = format_code(s.new_language.trim());
+        if !is_language(&code) {
+            s.language_error = Some(w.language_bad.clone());
+        } else if doc.view().languages.iter().any(|l| l.eq_ignore_ascii_case(&code)) {
+            s.language_error = Some(w.language_taken.clone());
+        } else {
+            report(&mut s.message, doc.edit("add language", |p| Ok(add_language(p, &code))));
+            s.languages = Selection::single(code);
+            s.new_language.clear();
+            s.language_error = None;
+        }
+    }
+    if make_source {
+        let lng = s.language.clone();
+        report(&mut s.message, doc.edit("source", |p| Ok(set_source(p, &lng))));
+    }
     if let Some(lead) = s.languages.lead.clone().filter(|l| *l != s.language) {
         s.language = lead;
     }
@@ -299,7 +398,7 @@ fn body(ui: &mut craft::egui::Ui, _cx: &mut BodyCx<'_>, s: &mut State) {
             if Button::new(w.open_folder.clone()).variant(Variant::PRIMARY).show(ui).clicked() {
                 s.open_asked = true;
             }
-            if let Some(m) = &s.message {
+            if let Some(Message::Failed(m)) = &s.message {
                 Text::new(m.clone()).tone(Tone::Bad).show(ui);
             }
         });
@@ -331,6 +430,21 @@ fn body(ui: &mut craft::egui::Ui, _cx: &mut BodyCx<'_>, s: &mut State) {
     );
 }
 
+fn problem_text(w: &Words, p: &Problem) -> String {
+    let none = w.none.as_str().to_owned();
+    let found = p.found.as_deref().filter(|f| !f.is_empty()).unwrap_or(&none);
+    let wanted = p.wanted.as_deref().filter(|f| !f.is_empty()).unwrap_or(&none);
+    let args = [("found", found), ("wanted", wanted)];
+    match p.kind {
+        Kind::Marks => w.problem_marks.fill(&args),
+        Kind::Tags => w.problem_tags.fill(&args),
+        Kind::Double => w.problem_double.as_str().to_owned(),
+        Kind::Edges => w.problem_edges.as_str().to_owned(),
+        Kind::Glued => w.problem_glued.as_str().to_owned(),
+        Kind::Nesting => w.problem_nesting.fill(&args),
+    }
+}
+
 /// A count that reads as `category` in `lng`, for the preview of a plural form.
 fn sample_count(lng: &str, category: Category, ordinal: bool) -> f64 {
     (0..200).map(f64::from).find(|n| select(lng, *n, ordinal) == category).unwrap_or(1.0)
@@ -352,7 +466,63 @@ fn preview(view: &View, engine: &Engine, lng: &str, id: &str) -> String {
     engine.render(lng, ns, &key, &values)
 }
 
+fn new_key_form(ui: &mut craft::egui::Ui, s: &mut State) {
+    let (Some(doc), Some(nk)) = (&mut s.doc, &mut s.new_key) else { return };
+    let w = Env::of(ui).words::<Words>();
+    let namespaces: Vec<Entry<String>> = doc.view().namespaces.iter().map(|n| Entry::new(n.clone(), n.clone())).collect();
+    let mut add = false;
+    let mut cancel = false;
+    Stack::new().width(LeastWidth::DockColumn).sizing(Sizing::FillHeight).pad(Pad::Regular).gap(Gap::Stack).show(ui, |ui, _| {
+        Text::new(w.add_key.clone()).role(TypeRole::Title).show(ui);
+        if namespaces.len() > 1 {
+            Text::new(w.namespace.clone()).role(TypeRole::SectionCaption).show(ui);
+            Segmented::new(w.namespace.clone(), Bind::bound(&mut nk.ns), &namespaces).show(ui);
+        }
+        Text::new(w.key.clone()).role(TypeRole::SectionCaption).show(ui);
+        TextField::new(w.key.clone(), Bind::bound(&mut nk.key)).placeholder(w.key_hint.clone()).sizing(Sizing::FillWidth).show(ui);
+        Text::new(w.source_text.clone()).role(TypeRole::SectionCaption).show(ui);
+        TextField::new(w.source_text.clone(), Bind::bound(&mut nk.text)).lines(3).wraps().sizing(Sizing::FillWidth).show(ui);
+        Checkbox::new(Bind::bound(&mut nk.plural)).label(w.plural.clone()).show(ui);
+        if nk.taken {
+            Text::new(w.taken.clone()).tone(Tone::Bad).show(ui);
+        }
+        Line::new().gap(Gap::Row).show(ui, |ui, _| {
+            add = Button::new(w.add.clone()).variant(Variant::PRIMARY).enabled(!nk.key.trim().is_empty()).show(ui).clicked();
+            cancel = Button::new(w.cancel.clone()).show(ui).clicked();
+        });
+    });
+    if cancel {
+        s.new_key = None;
+        return;
+    }
+    if !add {
+        return;
+    }
+    let key = nk.key.trim().to_string();
+    let id = id_of(&nk.ns, &key);
+    let of_id = |view: &View| {
+        view.ids.get(&view.source).and_then(|ids| ids.iter().find(|i| **i == id || view.plurals.form(i).is_some_and(|p| p.base == id)).cloned())
+    };
+    if of_id(doc.view()).is_some() {
+        nk.taken = true;
+        return;
+    }
+    let (ns, text, plural) = (nk.ns.clone(), nk.text.clone(), nk.plural);
+    match doc.edit("add key", |p| add_key(p, &ns, &key, &text, plural)) {
+        Ok(()) => {
+            if let Some(first) = of_id(doc.view()) {
+                s.keys = Selection::single(first);
+            }
+            s.new_key = None;
+        }
+        Err(e) => s.message = Some(Message::Failed(e.to_string())),
+    }
+}
+
 fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
+    if s.new_key.is_some() {
+        return new_key_form(ui, s);
+    }
     let Some(doc) = &mut s.doc else { return };
     let w = Env::of(ui).words::<Words>();
     let lng = s.language.clone();
@@ -387,12 +557,7 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
             let response = TextField::new(w.translation.clone(), Bind::bound(&mut s.draft.text)).lines(4).wraps().sizing(Sizing::FillWidth).show(ui);
             edited = response.events.committed().is_some() || s.draft.text != view.text(&lng, &id).unwrap_or_default();
             for p in problems_of(view, &lng, &id, Some(&s.draft.text)) {
-                let text = match (&p.found, &p.wanted) {
-                    (Some(f), Some(wnt)) => format!("{:?}: {f} → {wnt}", p.kind),
-                    (Some(f), None) => format!("{:?}: {f}", p.kind),
-                    _ => format!("{:?}", p.kind),
-                };
-                Text::new(text).tone(Tone::Bad).show(ui);
+                Text::new(problem_text(&w, &p)).tone(Tone::Bad).show(ui);
             }
             if let Some((_, engine)) = &s.engine {
                 Text::new(w.preview.clone()).role(TypeRole::SectionCaption).show(ui);
@@ -407,7 +572,7 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
             });
         },
     );
-    let message = s.message.get_or_insert_default();
+    let message = &mut s.message;
     if edited && s.draft.text != doc.view().text(&lng, &id).unwrap_or_default() {
         let text = (!s.draft.text.is_empty()).then(|| s.draft.text.clone());
         report(message, doc.edit(&format!("text {lng} {id}"), |p| set_text(p, &lng, &id, text.as_deref())));
@@ -419,36 +584,46 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
         report(message, doc.edit("delete", |p| Ok(delete_key(p, &id))));
         s.keys = Selection::default();
     }
-    if s.message.as_deref() == Some("") {
-        s.message = None;
-    }
 }
 
 fn status_bar(ui: &mut craft::egui::Ui, s: &mut State) {
     let env = Env::of(ui);
     let w = env.words::<Words>();
-    let _ = Bar::new("Status", BarKind::Status).show(ui, |ui, _| {
-        if let Some(doc) = &s.doc {
-            Text::new(doc.project().name.clone()).show(ui);
-            if !doc.skipped.is_empty() {
-                let n = doc.skipped.len() as u64;
-                Text::new(w.skipped.text(n, &env.format().integer(n))).shade(craft::ui::display::Shade::Muted).show(ui);
-            }
-            Divider::vertical().show(ui);
-            if let Some(l) = s.cache.languages.iter().find(|l| l.code == s.language) {
-                Text::new(format!("{} · {}", l.code, w.done.fill(&[("percent", &l.counts.done().to_string())]))).show(ui);
-            }
-            let n = doc.unsaved().len() as u64;
-            if n > 0 {
+    let mut interface = vec![Entry::new(String::new(), w.system.clone())];
+    interface.extend(s.ui_languages.iter().map(|(code, name)| Entry::new(code.clone(), name.clone())));
+    let _ = Bar::new("Status", BarKind::Status)
+        .trailing(|ui, _| {
+            Select::new(w.interface.clone(), Bind::bound(&mut s.ui_language), &interface).show(ui);
+        })
+        .show(ui, |ui, _| {
+            if let Some(doc) = &s.doc {
+                Text::new(doc.project().name.clone()).show(ui);
+                if !doc.skipped.is_empty() {
+                    let n = doc.skipped.len() as u64;
+                    Text::new(w.skipped.text(n, &env.format().integer(n))).shade(craft::ui::display::Shade::Muted).show(ui);
+                }
                 Divider::vertical().show(ui);
-                Text::new(w.unsaved.text(n, &env.format().integer(n))).tone(Tone::Warn).show(ui);
+                if let Some(l) = s.cache.languages.iter().find(|l| l.code == s.language) {
+                    Text::new(format!("{} · {}", l.code, w.done.fill(&[("percent", &l.counts.done().to_string())]))).show(ui);
+                }
+                let n = doc.unsaved().len() as u64;
+                if n > 0 {
+                    Divider::vertical().show(ui);
+                    Text::new(w.unsaved.text(n, &env.format().integer(n))).tone(Tone::Warn).show(ui);
+                }
             }
-        }
-        if let Some(m) = &s.message {
-            Divider::vertical().show(ui);
-            Text::new(m.clone()).show(ui);
-        }
-    });
+            match &s.message {
+                Some(Message::Saved(n)) => {
+                    Divider::vertical().show(ui);
+                    Text::new(w.saved.text(*n, &env.format().integer(*n))).show(ui);
+                }
+                Some(Message::Failed(m)) => {
+                    Divider::vertical().show(ui);
+                    Text::new(m.clone()).tone(Tone::Bad).show(ui);
+                }
+                None => {}
+            }
+        });
 }
 
 fn main() {
@@ -459,3 +634,6 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+mod screen;

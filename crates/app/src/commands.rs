@@ -8,6 +8,8 @@ pub enum AppCommand {
     OpenFolder,
     #[command(label = "Save", default = "Cmd+S")]
     Save,
+    #[command(label = "Add Key", default = "Cmd+N")]
+    AddKey,
     #[command(label = "Undo", default = "Cmd+Z")]
     Undo,
     #[command(label = "Redo", default = "Cmd+Shift+Z")]

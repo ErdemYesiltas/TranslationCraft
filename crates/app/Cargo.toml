@@ -14,4 +14,11 @@ workspace = true
 translationcraft-core = { workspace = true }
 craft = { workspace = true, features = ["ui", "ui-app", "dialogs", "settings", "keymap", "menu"] }
 serde_json = { workspace = true }
+serde = { workspace = true }
 raw-window-handle = "0.6.2"
+
+[build-dependencies]
+craft-i18n-build = { workspace = true }
+
+[dev-dependencies]
+craft = { workspace = true, features = ["screen-testing"] }

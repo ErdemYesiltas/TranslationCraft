@@ -12,7 +12,9 @@ repository = "https://github.com/ErdemYesiltas/translationcraft"
 [workspace.dependencies]
 translationcraft-core = { path = "crates/core" }
 craft = { git = "https://github.com/storytold/craft-libs", rev = "d3eec80ea2925008f6ac10e5cd5f6206f7c96c00" }
+craft-i18n-build = { git = "https://github.com/storytold/craft-libs", rev = "d3eec80ea2925008f6ac10e5cd5f6206f7c96c00" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde = { version = "1", features = ["derive"] }
 regex = "1"
 fancy-regex = "0.14"
 indexmap = "2"
