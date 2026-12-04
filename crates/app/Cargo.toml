@@ -12,7 +12,10 @@ workspace = true
 
 [dependencies]
 translationcraft-core = { workspace = true }
-craft = { workspace = true, features = ["ui", "ui-app", "dialogs", "settings", "keymap", "menu"] }
+craft = { workspace = true, features = ["ui", "ui-app", "dialogs", "settings", "keymap", "menu", "ai"] }
+ureq = { version = "3", features = ["json"] }
+keyring = "4.2"
+keyring-core = "1"
 serde_json = { workspace = true }
 serde = { workspace = true }
 raw-window-handle = "0.6.2"

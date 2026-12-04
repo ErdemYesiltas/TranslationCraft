@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use translationcraft_core::engine::{Engine, Opts};
 use translationcraft_core::intl::{noon_of, to_number};
-use translationcraft_core::plurals::{Category, PluralForm, categories_of, context_in, select};
+use translationcraft_core::plurals::{PluralForm, context_in, sample_count};
 use translationcraft_core::project::{View, split_id};
 use translationcraft_core::status::source_text;
 
@@ -68,15 +68,6 @@ pub fn inputs_for(plan: &Plan, lng: &str, id: &str) -> Inputs {
         count: count.to_string(),
         context: plan.own_context.clone().unwrap_or_default(),
     }
-}
-
-/// A count that picks `category` in the language, for the preview to start on.
-pub fn sample_count(lng: &str, category: Category, ordinal: bool) -> f64 {
-    if category == Category::Zero {
-        return 0.0;
-    }
-    let samples = [1.0, 2.0, 3.0, 5.0, 0.0, 11.0, 21.0, 22.0, 25.0, 100.0, 101.0, 1_000_000.0];
-    samples.into_iter().find(|n| select(lng, *n, ordinal) == category).unwrap_or(if categories_of(lng, ordinal).is_empty() { 1.0 } else { 2.0 })
 }
 
 const NUMBERS: [&str; 3] = ["number", "currency", "relativetime"];

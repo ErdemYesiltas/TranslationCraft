@@ -152,6 +152,15 @@ pub fn form_key(base: &str, ordinal: bool, category: Category, sep: &str) -> Str
 }
 
 /// The source's plurals: each base (with whether it is ordinal), and the separator of their forms.
+/// A count that picks `category` in the language, for the preview to start on.
+pub fn sample_count(lng: &str, category: Category, ordinal: bool) -> f64 {
+    if category == Category::Zero {
+        return 0.0;
+    }
+    let samples = [1.0, 2.0, 3.0, 5.0, 0.0, 11.0, 21.0, 22.0, 25.0, 100.0, 101.0, 1_000_000.0];
+    samples.into_iter().find(|n| select(lng, *n, ordinal) == category).unwrap_or(if categories_of(lng, ordinal).is_empty() { 1.0 } else { 2.0 })
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plurals {
     pub sep: String,

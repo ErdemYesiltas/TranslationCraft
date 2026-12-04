@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod checks;
 pub mod engine;
 pub mod intl;

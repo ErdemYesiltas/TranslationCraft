@@ -1,9 +1,12 @@
+use super::ai::testing::{Memory, echo};
 use super::{AppCommand, State, fire, open, shell};
 use craft::egui::{Event, Vec2};
 use craft::ui::testing::Fixture;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn project(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("translationcraft-screen-{}-{name}", std::process::id()));
@@ -21,6 +24,8 @@ fn project(name: &str) -> PathBuf {
 
 fn app(name: &str) -> (Fixture, Rc<RefCell<State>>) {
     let state = Rc::new(RefCell::new(State::default()));
+    state.borrow_mut().ai.keys = Arc::new(Memory::default());
+    state.borrow_mut().ai.connect = echo();
     open(&mut state.borrow_mut(), project(name));
     assert!(state.borrow().doc.is_some());
     let shown = Rc::clone(&state);
@@ -122,4 +127,65 @@ fn the_preview_formats_a_sample_and_then_the_typed_value() {
     let amount = f.by_label("amount").expect("the amount box");
     f.click(&amount).frame(vec![Event::Text("9.5".into())]).settle();
     assert!(shows(&f, "Ödenen €9,50"));
+}
+
+/// Settles until the AI job is done: it runs on a thread of its own.
+fn until_done(fixture: &mut Fixture, state: &Rc<RefCell<State>>) {
+    let start = Instant::now();
+    while state.borrow().ai.job.is_some() || state.borrow().ai.testing.is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10), "the AI job never finished");
+        std::thread::sleep(Duration::from_millis(5));
+        fixture.settle();
+    }
+    fixture.settle();
+}
+
+fn set_up_ai(f: &mut Fixture, state: &Rc<RefCell<State>>) {
+    fire(&mut state.borrow_mut(), AppCommand::AiSettings);
+    f.settle();
+    let model = f.by_label("Model").expect("the model field");
+    f.click(&model).frame(vec![Event::Text("echo-1".into())]).settle();
+    let key = f.by_label("API key").expect("the key field");
+    f.click(&key).frame(vec![Event::Text("sk-test".into())]).settle();
+    assert!(shows(f, "Texts are sent to api.anthropic.com."));
+    let test = f.by_label("Test").expect("the test button");
+    f.click(&test).settle();
+    until_done(f, state);
+    assert!(shows(f, "The connection works."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    let save = f.by_label("Save").expect("the save button");
+    f.click(&save).settle();
+    let s = state.borrow();
+    assert!(s.ai.form.is_none());
+    assert_eq!(s.ai.setup.model, "claude-opus-5-5echo-1");
+    assert_eq!(s.ai.keys.get("https://api.anthropic.com/v1").unwrap().as_deref(), Some("sk-test"));
+}
+
+#[test]
+fn missing_texts_are_translated_reviewed_and_applied_in_one_step() {
+    let (mut f, state) = app("ai");
+    set_up_ai(&mut f, &state);
+    let missing = f.by_label("Translate missing").expect("the translate button");
+    f.click(&missing).settle();
+    until_done(&mut f, &state);
+    assert!(shows(&f, "AI suggestions for Türkçe"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert_eq!(state.borrow().ai.review.as_ref().map(|r| r.picks.len()), Some(1));
+    let apply = f.by_label("Apply 1 text").expect("the apply button");
+    f.click(&apply).settle();
+    assert_eq!(text_of(&state, "tr", "common:bye").as_deref(), Some("Bye [tr]"));
+    assert!(state.borrow().ai.review.is_none());
+    fire(&mut state.borrow_mut(), AppCommand::Undo);
+    assert_eq!(text_of(&state, "tr", "common:bye"), None);
+}
+
+#[test]
+fn a_wrong_key_stops_the_run_and_says_why() {
+    let (mut f, state) = app("ai-key");
+    state.borrow_mut().ai.setup.model = "echo-1".into();
+    let row = f.by_label("bye").expect("the bye row");
+    f.click(&row).settle();
+    let translate = f.by_label("Translate with AI").expect("the translate button");
+    f.click(&translate).settle();
+    until_done(&mut f, &state);
+    assert!(shows(&f, "provider rejected the request: authentication failed"), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+    assert!(f.by_label("Apply 0 texts").is_some());
 }

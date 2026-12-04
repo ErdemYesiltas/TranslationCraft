@@ -60,3 +60,30 @@
 @plural	{n} file left out|{n} files left out	{n} dosya dışarıda kaldı|{n} dosya dışarıda kaldı
 @plural	{n} file saved|{n} files saved	{n} dosya kaydedildi|{n} dosya kaydedildi
 @id	language.name	Türkçe
+	AI translation	Yapay zekâ çevirisi
+	Provider	Sağlayıcı
+	Endpoint	Uç nokta
+	Model	Model
+	Models the provider lists	Sağlayıcının listelediği modeller
+	API key	API anahtarı
+	Saved in the keychain; type to replace it	Anahtar zincirinde kayıtlı; değiştirmek için yaz
+	Not needed for a server on this machine	Bu bilgisayardaki bir sunucu için gerekmez
+	Test	Dene
+	Close	Kapat
+	The connection works.	Bağlantı çalışıyor.
+	Texts stay on this machine.	Metinler bu bilgisayarda kalır.
+	Texts are sent to {host}.	Metinler {host} adresine gönderilir.
+	Translate with AI	Yapay zekâyla çevir
+	Translate missing	Eksikleri çevir
+	Set up AI translation first.	Önce yapay zekâ çevirisini ayarla.
+	Translating {done}/{total}	Çevriliyor {done}/{total}
+	Stop	Durdur
+	AI suggestions for {language}	{language} için yapay zekâ önerileri
+	Edit what needs it, untick what you don't want, then apply.	Gerekeni düzelt, istemediğinin işaretini kaldır, sonra uygula.
+	Use	Kullan
+	Discard	Vazgeç
+	Changed since; applying replaces it.	O arada değişti; uygulamak üzerine yazar.
+	AI Translation…	Yapay Zekâ Çevirisi…
+	Translate Missing	Eksikleri Çevir
+@plural	Apply {n} text|Apply {n} texts	{n} metni uygula|{n} metni uygula
+@plural	{n} text got no usable translation|{n} texts got no usable translation	{n} metin için kullanılır çeviri gelmedi|{n} metin için kullanılır çeviri gelmedi

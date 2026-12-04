@@ -14,4 +14,8 @@ pub enum AppCommand {
     Undo,
     #[command(label = "Redo", default = "Cmd+Shift+Z")]
     Redo,
+    #[command(label = "AI Translation…")]
+    AiSettings,
+    #[command(label = "Translate Missing")]
+    TranslateMissing,
 }

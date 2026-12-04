@@ -10,6 +10,8 @@ pub struct Prefs {
     pub language: String,
     /// The folders opened, the last first.
     pub recent: Vec<PathBuf>,
+    /// The AI provider; its key is in the keychain.
+    pub ai: crate::ai::Setup,
 }
 
 impl craft::settings::Settings for Prefs {
