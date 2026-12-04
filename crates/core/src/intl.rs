@@ -49,7 +49,7 @@ impl Formats for Intl {
 
 /// The locale `Intl` resolves a tag to; `None` where the tag is not well formed (a `RangeError`).
 /// A language ICU4X has no data for formats as English, the JS engine's usual default.
-fn locale_of(lng: &str) -> Option<Locale> {
+pub(crate) fn locale_of(lng: &str) -> Option<Locale> {
     let tag = canonical(lng)?;
     let locale = Locale::try_from_str(&tag).ok()?;
     if has_data(&locale) { Some(locale) } else { Locale::try_from_str("en").ok() }
@@ -79,7 +79,7 @@ pub fn language_name(code: &str, in_lng: &str) -> Option<String> {
 // ── Reading options as ECMA-402's GetOption does ─────────────────────────────────────────────
 
 /// `ToString` of an option value; `None` for a missing one.
-fn js_string(v: &Value) -> String {
+pub(crate) fn js_string(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Number(n) => js_number(n.as_f64().unwrap_or(f64::NAN)),
@@ -183,6 +183,8 @@ struct Digits {
     min_int: i16,
     fraction: Option<(i16, i16)>,
     significant: Option<(i16, i16)>,
+    mode: SignedRoundingMode,
+    strip_if_integer: bool,
 }
 
 /// ECMA-402's `SetNumberFormatDigitOptions` with `roundingPriority: "auto"`.
@@ -212,7 +214,20 @@ fn digits_of(o: &Opts, min_frac_default: i16, max_frac_default: i16, compact: bo
     } else {
         Some((min_frac_default, max_frac_default))
     };
-    Ok(Digits { min_int, fraction, significant })
+    let mode = match choice(o, "roundingMode", &["ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven"])?
+    {
+        Some("ceil") => SignedRoundingMode::Ceil,
+        Some("floor") => SignedRoundingMode::Floor,
+        Some("expand") => SignedRoundingMode::Unsigned(UnsignedRoundingMode::Expand),
+        Some("trunc") => SignedRoundingMode::Unsigned(UnsignedRoundingMode::Trunc),
+        Some("halfCeil") => SignedRoundingMode::HalfCeil,
+        Some("halfFloor") => SignedRoundingMode::HalfFloor,
+        Some("halfTrunc") => SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfTrunc),
+        Some("halfEven") => SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfEven),
+        _ => HALF_EXPAND,
+    };
+    let strip_if_integer = choice(o, "trailingZeroDisplay", &["auto", "stripIfInteger"])? == Some("stripIfInteger");
+    Ok(Digits { min_int, fraction, significant, mode, strip_if_integer })
 }
 
 const HALF_EXPAND: SignedRoundingMode = SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfExpand);
@@ -220,14 +235,18 @@ const HALF_EXPAND: SignedRoundingMode = SignedRoundingMode::Unsigned(UnsignedRou
 fn round(d: &mut Decimal, digits: &Digits) {
     if let Some((min, max)) = digits.significant {
         let top = d.absolute.nonzero_magnitude_start();
-        d.round_with_mode(top - max + 1, HALF_EXPAND);
+        d.round_with_mode(top - max + 1, digits.mode);
         d.absolute.trim_end();
         let top = d.absolute.nonzero_magnitude_start();
-        d.absolute.pad_end(top - min + 1);
+        if !(digits.strip_if_integer && d.absolute.nonzero_magnitude_end() >= 0) {
+            d.absolute.pad_end(top - min + 1);
+        }
     } else if let Some((min, max)) = digits.fraction {
-        d.round_with_mode(-max, HALF_EXPAND);
+        d.round_with_mode(-max, digits.mode);
         d.absolute.trim_end();
-        d.absolute.pad_end(-min);
+        if !(digits.strip_if_integer && d.absolute.nonzero_magnitude_end() >= 0) {
+            d.absolute.pad_end(-min);
+        }
     }
     d.absolute.pad_start(digits.min_int);
 }
@@ -242,7 +261,7 @@ fn currency_digits(code: &str) -> i16 {
     }
 }
 
-fn number(value: &Value, locale: &Locale, o: &Opts, forced_style: Option<&str>) -> Option<String> {
+pub(crate) fn number(value: &Value, locale: &Locale, o: &Opts, forced_style: Option<&str>) -> Option<String> {
     let style = match forced_style {
         Some(s) => s,
         None => choice(o, "style", &["decimal", "percent", "currency", "unit"]).ok()?.unwrap_or("decimal"),
@@ -289,17 +308,15 @@ fn number(value: &Value, locale: &Locale, o: &Opts, forced_style: Option<&str>) 
         },
     };
     let sign = choice(o, "signDisplay", &["auto", "never", "always", "exceptZero", "negative"]).ok()?.unwrap_or("auto");
-    for (key, allowed) in [("roundingMode", &["halfExpand"][..]), ("roundingPriority", &["auto"][..]), ("trailingZeroDisplay", &["auto"][..])] {
-        if o.contains_key(key) && choice(o, key, allowed).is_err() {
-            return None;
-        }
+    if o.contains_key("roundingPriority") && choice(o, "roundingPriority", &["auto"]).is_err() {
+        return None;
     }
 
     let mut options = DecimalFormatterOptions::default();
     options.grouping_strategy = Some(grouping.unwrap_or(GroupingStrategy::Never));
     let decimal = DecimalFormatter::try_new(locale.into(), options).ok()?;
 
-    let x = to_number(value) * if style == "percent" { 100.0 } else { 1.0 };
+    let x = to_number(value);
     if !x.is_finite() {
         let text = if x.is_nan() { "NaN".to_string() } else { format!("{}∞", if x < 0.0 { "-" } else { "" }) };
         let mut zero = Decimal::from(0);
@@ -317,6 +334,9 @@ fn number(value: &Value, locale: &Locale, o: &Opts, forced_style: Option<&str>) 
         return Some(whole.replacen(&shown, &text, 1));
     }
     let mut d = decimal_of(x)?;
+    if style == "percent" {
+        d.multiply_pow10(2);
+    }
     if compact {
         let formatter = if compact_long {
             CompactDecimalFormatter::try_new_long(locale.into(), Default::default())
@@ -330,7 +350,7 @@ fn number(value: &Value, locale: &Locale, o: &Opts, forced_style: Option<&str>) 
         apply_sign(&mut d, sign);
         let top = d.absolute.nonzero_magnitude_start();
         let unit = i16::from(formatter.compact_exponent_for_magnitude(top));
-        d.round_with_mode(if top - unit >= 1 { unit } else { top - 1 }, HALF_EXPAND);
+        d.round_with_mode(if top - unit >= 1 { unit } else { top - 1 }, digits.mode);
         d.absolute.trim_end();
         return Some(formatter.format(&d).to_string());
     }
@@ -413,7 +433,7 @@ fn offset_of(o: &Opts) -> Result<i64, ()> {
     if looks_like_zone { Ok(0) } else { Err(()) }
 }
 
-fn datetime(value: &Value, locale: &Locale, o: &Opts) -> Option<String> {
+pub(crate) fn datetime(value: &Value, locale: &Locale, o: &Opts) -> Option<String> {
     let ms = to_number(value);
     if !ms.is_finite() || ms.abs() > 8.64e15 {
         return None;
@@ -551,7 +571,7 @@ fn relative(value: &Value, locale: &Locale, o: &Opts) -> Option<String> {
     )
     .ok()?;
     let mut d = decimal_of(x)?;
-    round(&mut d, &Digits { min_int: 1, fraction: Some((0, 3)), significant: None });
+    round(&mut d, &Digits { min_int: 1, fraction: Some((0, 3)), significant: None, mode: HALF_EXPAND, strip_if_integer: false });
     Some(formatter.format(d).to_string())
 }
 

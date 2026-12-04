@@ -318,10 +318,12 @@ impl Engine {
     /// The value a key resolves to, with the language code and the key it was found under.
     fn resolve(&self, key: &str, opt: &Opts) -> (Option<Value>, Option<(String, String)>) {
         let (key, namespaces) = self.extract_from_key(key, opt);
-        let count = opt.get("count").filter(|c| !c.is_string());
+        let icu = self.options.icu;
+        let count = opt.get("count").filter(|c| !c.is_string() && !icu);
         let ordinal = truthy(opt.get("ordinal"));
         let zero_lookup = count.is_some() && !ordinal && count.and_then(Value::as_f64) == Some(0.0);
         let context = match opt.get("context") {
+            _ if icu => None,
             Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
             Some(Value::Number(n)) => Some(js_string(&Value::Number(n.clone()))),
             _ => None,
@@ -421,6 +423,13 @@ impl Engine {
     }
 
     fn extend(&self, res: Value, key: &str, opt: &mut Opts, last_key: Option<&str>, depth: usize) -> Value {
+        if self.options.icu {
+            let lng = opt.get("lng").and_then(Value::as_str).unwrap_or(&self.language);
+            return match res {
+                Value::String(s) => Value::String(crate::icu::format(&s, lng, opt)),
+                other => other,
+            };
+        }
         if truthy(opt.get("skipInterpolation")) {
             return res;
         }

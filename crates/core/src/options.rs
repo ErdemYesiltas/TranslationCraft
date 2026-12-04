@@ -34,6 +34,8 @@ pub struct I18nOptions {
     pub interpolation: Interpolation,
     /// `None`: the source language.
     pub fallback_lng: Option<FallbackLng>,
+    /// Texts are ICU MessageFormat, read by i18next-icu: no suffix keys, no `{{}}` or `$t()`.
+    pub icu: bool,
 }
 
 impl Default for Interpolation {
@@ -59,6 +61,7 @@ impl Default for I18nOptions {
             context_separator: "_".into(),
             interpolation: Interpolation::default(),
             fallback_lng: None,
+            icu: false,
         }
     }
 }
@@ -122,6 +125,7 @@ impl I18nOptions {
                 nesting_options_separator: text(at("nestingOptionsSeparator"), &di.nesting_options_separator),
             },
             fallback_lng: fallback_of(raw.get("fallbackLng")),
+            icu: raw.get("icu") == Some(&Value::Bool(true)),
         }
     }
 
@@ -163,6 +167,9 @@ impl I18nOptions {
         if let Some(f) = &self.fallback_lng {
             out.insert("fallbackLng".into(), f.to_value());
         }
+        if self.icu {
+            out.insert("icu".into(), true.into());
+        }
         (!out.is_empty()).then_some(Value::Object(out))
     }
 }
@@ -182,6 +189,14 @@ impl FallbackLng {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn icu_is_kept_only_when_on() {
+        let o = I18nOptions::read(Some(&json!({"icu": true})));
+        assert!(o.icu);
+        assert_eq!(o.changed(), Some(json!({"icu": true})));
+        assert!(!I18nOptions::read(Some(&json!({"icu": "yes"}))).icu);
+    }
 
     #[test]
     fn defaults_round_trip_to_nothing() {

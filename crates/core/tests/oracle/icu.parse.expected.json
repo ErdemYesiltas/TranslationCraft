@@ -1,0 +1,629 @@
+[
+  {
+    "message": "$t(item) {count}",
+    "ok": true,
+    "args": [
+      "count"
+    ]
+  },
+  {
+    "message": "'#' outside {x} #",
+    "ok": true,
+    "args": [
+      "x"
+    ]
+  },
+  {
+    "message": "''{x}''",
+    "ok": true,
+    "args": [
+      "x"
+    ]
+  },
+  {
+    "message": "'{name}' is literal",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "<b>{name}</b> and <0>click</0> <br/>",
+    "ok": true,
+    "args": [
+      "name"
+    ]
+  },
+  {
+    "message": "Hello",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "Hello {name}",
+    "ok": true,
+    "args": [
+      "name"
+    ]
+  },
+  {
+    "message": "It''s {name}",
+    "ok": true,
+    "args": [
+      "name"
+    ]
+  },
+  {
+    "message": "Price '{'x'}' end",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "See $t(other) and {x}",
+    "ok": true,
+    "args": [
+      "x"
+    ]
+  },
+  {
+    "message": "a {b} '' c",
+    "ok": true,
+    "args": [
+      "b"
+    ]
+  },
+  {
+    "message": "it'''s {x}",
+    "ok": true,
+    "args": [
+      "x"
+    ]
+  },
+  {
+    "message": "l'article {x}",
+    "ok": true,
+    "args": [
+      "x"
+    ]
+  },
+  {
+    "message": "quote '{unclosed",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "suffix male",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "suffix one",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "suffix other",
+    "ok": true,
+    "args": []
+  },
+  {
+    "message": "unclosed {x",
+    "ok": false,
+    "error": "EXPECT_ARGUMENT_CLOSING_BRACE"
+  },
+  {
+    "message": "{ name }!",
+    "ok": true,
+    "args": [
+      "name"
+    ]
+  },
+  {
+    "message": "{a} and {b}",
+    "ok": true,
+    "args": [
+      "a",
+      "b"
+    ]
+  },
+  {
+    "message": "{context, select, male {boyfriend} other {friend}}",
+    "ok": true,
+    "args": [
+      "context:select:male|other"
+    ]
+  },
+  {
+    "message": "{count, plural, =0 {none} one {one} other {# many}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, offset:1 =0 {nobody} =1 {just {name}} one {{name} and # other} other {{name} and # others}}",
+    "ok": true,
+    "args": [
+      "count:plural",
+      "name"
+    ]
+  },
+  {
+    "message": "{count, plural, one {# item} other {# items}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, one {# thing} other {# things}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, one {# x} other {# xs}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, one {# вещь} few {# вещи} many {# вещей} other {# вещи}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, one {'#' literal} other {# '#'}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, plural, one {x}}",
+    "ok": false,
+    "error": "MISSING_OTHER_CLAUSE"
+  },
+  {
+    "message": "{count, plural, one {{gender, select, male {# he} other {# they}}} other {#}}",
+    "ok": true,
+    "args": [
+      "count:plural",
+      "gender:select:male|other"
+    ]
+  },
+  {
+    "message": "{count, plural, zero {z} one {o} two {t} few {f} many {m} other {x #}}",
+    "ok": true,
+    "args": [
+      "count:plural"
+    ]
+  },
+  {
+    "message": "{count, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+    "ok": true,
+    "args": [
+      "count:selectordinal"
+    ]
+  },
+  {
+    "message": "{d, date, ::EEEEdMMMM}",
+    "ok": true,
+    "args": [
+      "d:date:::EEEEdMMMM"
+    ]
+  },
+  {
+    "message": "{d, date, ::GGGGy}",
+    "ok": true,
+    "args": [
+      "d:date:::GGGGy"
+    ]
+  },
+  {
+    "message": "{d, date, ::Yw}",
+    "ok": false,
+    "error": "RangeError"
+  },
+  {
+    "message": "{d, date, ::yMd}",
+    "ok": true,
+    "args": [
+      "d:date:::yMd"
+    ]
+  },
+  {
+    "message": "{d, date, ::yQQQ}",
+    "ok": false,
+    "error": "RangeError"
+  },
+  {
+    "message": "{d, date, ::yyMMdd}",
+    "ok": true,
+    "args": [
+      "d:date:::yyMMdd"
+    ]
+  },
+  {
+    "message": "{d, date, ::yyyyMMMd}",
+    "ok": true,
+    "args": [
+      "d:date:::yyyyMMMd"
+    ]
+  },
+  {
+    "message": "{d, date, bogus}",
+    "ok": true,
+    "args": [
+      "d:date:bogus"
+    ]
+  },
+  {
+    "message": "{d, date, full}",
+    "ok": true,
+    "args": [
+      "d:date:full"
+    ]
+  },
+  {
+    "message": "{d, date, long}",
+    "ok": true,
+    "args": [
+      "d:date:long"
+    ]
+  },
+  {
+    "message": "{d, date, medium}",
+    "ok": true,
+    "args": [
+      "d:date:medium"
+    ]
+  },
+  {
+    "message": "{d, date, short}",
+    "ok": true,
+    "args": [
+      "d:date:short"
+    ]
+  },
+  {
+    "message": "{d, date}",
+    "ok": true,
+    "args": [
+      "d:date"
+    ]
+  },
+  {
+    "message": "{d, time, ::Hms}",
+    "ok": true,
+    "args": [
+      "d:time:::Hms"
+    ]
+  },
+  {
+    "message": "{d, time, ::Hm}",
+    "ok": true,
+    "args": [
+      "d:time:::Hm"
+    ]
+  },
+  {
+    "message": "{d, time, ::hhmma}",
+    "ok": true,
+    "args": [
+      "d:time:::hhmma"
+    ]
+  },
+  {
+    "message": "{d, time, ::jmm}",
+    "ok": true,
+    "args": [
+      "d:time:::jmm"
+    ]
+  },
+  {
+    "message": "{d, time, full}",
+    "ok": true,
+    "args": [
+      "d:time:full"
+    ]
+  },
+  {
+    "message": "{d, time, long}",
+    "ok": true,
+    "args": [
+      "d:time:long"
+    ]
+  },
+  {
+    "message": "{d, time, medium}",
+    "ok": true,
+    "args": [
+      "d:time:medium"
+    ]
+  },
+  {
+    "message": "{d, time, short}",
+    "ok": true,
+    "args": [
+      "d:time:short"
+    ]
+  },
+  {
+    "message": "{d, time}",
+    "ok": true,
+    "args": [
+      "d:time"
+    ]
+  },
+  {
+    "message": "{flag, select, true {yes} other {no}}",
+    "ok": true,
+    "args": [
+      "flag:select:other|true"
+    ]
+  },
+  {
+    "message": "{g, select, a {x} a {y} other {z}}",
+    "ok": false,
+    "error": "DUPLICATE_SELECT_ARGUMENT_SELECTOR"
+  },
+  {
+    "message": "{g, select, x {{a}} other {plain}}",
+    "ok": true,
+    "args": [
+      "a",
+      "g:select:other|x"
+    ]
+  },
+  {
+    "message": "{gender, select, male {He has {count, plural, one {# cat} other {# cats}}} other {They have {count, plural, one {# cat} other {# cats}}}}",
+    "ok": true,
+    "args": [
+      "count:plural",
+      "gender:select:male|other"
+    ]
+  },
+  {
+    "message": "{gender, select, male {He} female {She} other {They}}",
+    "ok": true,
+    "args": [
+      "gender:select:female|male|other"
+    ]
+  },
+  {
+    "message": "{n, number, ::%x100}",
+    "ok": true,
+    "args": [
+      "n:number:::%x100"
+    ]
+  },
+  {
+    "message": "{n, number, ::.##}",
+    "ok": true,
+    "args": [
+      "n:number:::.##"
+    ]
+  },
+  {
+    "message": "{n, number, ::.0#}",
+    "ok": true,
+    "args": [
+      "n:number:::.0#"
+    ]
+  },
+  {
+    "message": "{n, number, ::.00/w}",
+    "ok": true,
+    "args": [
+      "n:number:::.00/w"
+    ]
+  },
+  {
+    "message": "{n, number, ::.00}",
+    "ok": true,
+    "args": [
+      "n:number:::.00"
+    ]
+  },
+  {
+    "message": "{n, number, ::000}",
+    "ok": true,
+    "args": [
+      "n:number:::000"
+    ]
+  },
+  {
+    "message": "{n, number, ::@@#}",
+    "ok": true,
+    "args": [
+      "n:number:::@@#"
+    ]
+  },
+  {
+    "message": "{n, number, ::@@}",
+    "ok": true,
+    "args": [
+      "n:number:::@@"
+    ]
+  },
+  {
+    "message": "{n, number, ::compact-long}",
+    "ok": true,
+    "args": [
+      "n:number:::compact-long"
+    ]
+  },
+  {
+    "message": "{n, number, ::compact-short}",
+    "ok": true,
+    "args": [
+      "n:number:::compact-short"
+    ]
+  },
+  {
+    "message": "{n, number, ::currency/EUR sign-accounting}",
+    "ok": true,
+    "args": [
+      "n:number:::currency/EUR sign-accounting"
+    ]
+  },
+  {
+    "message": "{n, number, ::currency/EUR}",
+    "ok": true,
+    "args": [
+      "n:number:::currency/EUR"
+    ]
+  },
+  {
+    "message": "{n, number, ::currency/JPY unit-width-full-name}",
+    "ok": true,
+    "args": [
+      "n:number:::currency/JPY unit-width-full-name"
+    ]
+  },
+  {
+    "message": "{n, number, ::currency/USD unit-width-narrow}",
+    "ok": true,
+    "args": [
+      "n:number:::currency/USD unit-width-narrow"
+    ]
+  },
+  {
+    "message": "{n, number, ::group-off}",
+    "ok": true,
+    "args": [
+      "n:number:::group-off"
+    ]
+  },
+  {
+    "message": "{n, number, ::percent .00}",
+    "ok": true,
+    "args": [
+      "n:number:::percent .00"
+    ]
+  },
+  {
+    "message": "{n, number, ::precision-integer}",
+    "ok": true,
+    "args": [
+      "n:number:::precision-integer"
+    ]
+  },
+  {
+    "message": "{n, number, ::rounding-mode-floor .0}",
+    "ok": true,
+    "args": [
+      "n:number:::rounding-mode-floor .0"
+    ]
+  },
+  {
+    "message": "{n, number, ::scientific}",
+    "ok": true,
+    "args": [
+      "n:number:::scientific"
+    ]
+  },
+  {
+    "message": "{n, number, ::sign-always}",
+    "ok": true,
+    "args": [
+      "n:number:::sign-always"
+    ]
+  },
+  {
+    "message": "{n, number, ::sign-except-zero}",
+    "ok": true,
+    "args": [
+      "n:number:::sign-except-zero"
+    ]
+  },
+  {
+    "message": "{n, number, ::unit/kilometer}",
+    "ok": true,
+    "args": [
+      "n:number:::unit/kilometer"
+    ]
+  },
+  {
+    "message": "{n, number, ::}",
+    "ok": false,
+    "error": "INVALID_NUMBER_SKELETON"
+  },
+  {
+    "message": "{n, number, currency}",
+    "ok": true,
+    "args": [
+      "n:number:currency"
+    ]
+  },
+  {
+    "message": "{n, number, foo}",
+    "ok": true,
+    "args": [
+      "n:number:foo"
+    ]
+  },
+  {
+    "message": "{n, number, integer}",
+    "ok": true,
+    "args": [
+      "n:number:integer"
+    ]
+  },
+  {
+    "message": "{n, number, percent}",
+    "ok": true,
+    "args": [
+      "n:number:percent"
+    ]
+  },
+  {
+    "message": "{n, number}",
+    "ok": true,
+    "args": [
+      "n:number"
+    ]
+  },
+  {
+    "message": "{n, plural, =1.5 {x} other {y}}",
+    "ok": false,
+    "error": "EXPECT_PLURAL_ARGUMENT_SELECTOR_FRAGMENT"
+  },
+  {
+    "message": "{n, plural, other {# '{'n'}'}}",
+    "ok": true,
+    "args": [
+      "n:plural"
+    ]
+  },
+  {
+    "message": "{n, select, 1 {one} other {o}}",
+    "ok": true,
+    "args": [
+      "n:select:1|other"
+    ]
+  },
+  {
+    "message": "{name, bogus}",
+    "ok": false,
+    "error": "INVALID_ARGUMENT_TYPE"
+  },
+  {
+    "message": "{name, }",
+    "ok": false,
+    "error": "EXPECT_ARGUMENT_TYPE"
+  },
+  {
+    "message": "{user.name}",
+    "ok": false,
+    "error": "MALFORMED_ARGUMENT"
+  },
+  {
+    "message": "{{x}}",
+    "ok": false,
+    "error": "MALFORMED_ARGUMENT"
+  }
+]

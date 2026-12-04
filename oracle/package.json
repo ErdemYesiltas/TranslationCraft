@@ -3,6 +3,12 @@
   "private": true,
   "type": "module",
   "description": "Runs crates/core/tests/oracle/cases.json through real i18next and writes expected.json beside it.",
-  "scripts": { "oracle": "node run.mjs" },
-  "dependencies": { "i18next": "27.1.2" }
+  "scripts": {
+    "oracle": "node run.mjs"
+  },
+  "dependencies": {
+    "i18next": "27.1.2",
+    "i18next-icu": "2.7.1",
+    "intl-messageformat": "12.2.1"
+  }
 }

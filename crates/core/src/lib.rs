@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod checks;
 pub mod engine;
+pub mod icu;
 pub mod intl;
 pub mod lang;
 pub mod layout;
