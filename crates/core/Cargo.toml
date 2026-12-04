@@ -1,0 +1,20 @@
+[package]
+name = "translationcraft-core"
+description = "i18next resource projects: layout, JSON round-trip, plurals, context, fallbacks, checks and an i18next-compatible renderer. No UI, wasm-safe."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+regex = { workspace = true }
+fancy-regex = { workspace = true }
+indexmap = { workspace = true }
+icu_plurals = { workspace = true }
+icu_locale_core = { workspace = true }
+fixed_decimal = { workspace = true }

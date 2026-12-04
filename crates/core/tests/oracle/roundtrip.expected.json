@@ -1,0 +1,13 @@
+[
+  "{\n  \"a\": \"A\",\n  \"b\": {\n    \"c\": \"C\"\n  }\n}\n",
+  "{\n    \"four\": \"spaces\",\n    \"g\": {\n        \"x\": \"y\"\n    }\n}",
+  "{\n\t\"tab\": \"bed\",\n\t\"list\": [\n\t\t\"a\",\n\t\t\"b\"\n\t]\n}\n",
+  "{\n  \"bom\": \"yes\"\n}",
+  "{\n  \"numbers\": [\n    1,\n    1000,\n    0.1,\n    0,\n    1.5e-7,\n    0.000001,\n    1e+21,\n    123456789012345680000,\n    9007199254740992,\n    2.5,\n    -3\n  ]\n}\n",
+  "{\n  \"empty\": {},\n  \"emptyList\": [],\n  \"nested\": {\n    \"e\": {}\n  },\n  \"n\": null,\n  \"t\": true,\n  \"f\": false\n}\n",
+  "{\n  \"esc\": \"quote \\\" backslash \\\\ slash / nl \\n cr \\r tab \\t bs \\b ff \\f nul \\u0000 us \\u001f del  nbsp   ls   emoji 😀 é\"\n}\n",
+  "{\n  \"dup\": \"second\",\n  \"other\": \"o\"\n}\n",
+  "{\n  \"deep\": {\n    \"a\": [\n      {\n        \"b\": [\n          [],\n          [\n            1,\n            [\n              2\n            ]\n          ]\n        ]\n      }\n    ]\n  }\n}\n",
+  "{}\n",
+  "{\n  \"unicode keys\": {\n    \"ğüşiöç\": \"Türkçe\",\n    \"日本\": \"語\"\n  }\n}"
+]

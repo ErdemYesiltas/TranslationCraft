@@ -1,0 +1,1268 @@
+[
+  {
+    "name": "lookup",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "hello": "Hello",
+          "nav": {
+            "home": "Home",
+            "deep": {
+              "er": "Deeper"
+            }
+          },
+          "flat.key": "Flat with dot",
+          "mixed": {
+            "a.b": "Dotted inside group"
+          },
+          "empty": "",
+          "number": 5,
+          "bool": true,
+          "list": [
+            "one",
+            "two",
+            "three"
+          ],
+          "obj": {
+            "x": "X"
+          },
+          "nulled": null,
+          "trailing.": "dot at end",
+          "sp ace": "space key"
+        }
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "table": {
+          "hello": "Merhaba",
+          "empty": "",
+          "nav": {
+            "home": "Ana sayfa"
+          }
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "hello"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "hello"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "nav.home"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "nav.home"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "nav.deep.er"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "flat.key"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "mixed.a.b"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "missing"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "missing.deep"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "empty"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "empty"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "number"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "bool"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "list"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "list.1"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "obj"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "nulled"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "trailing."
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "sp ace"
+      },
+      {
+        "lng": "de",
+        "ns": "translation",
+        "key": "hello"
+      },
+      {
+        "lng": "tr-TR",
+        "ns": "translation",
+        "key": "hello"
+      }
+    ]
+  },
+  {
+    "name": "namespaces",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "common",
+        "table": {
+          "ok": "OK",
+          "cancel": "Cancel",
+          "ref": "$t(auth:login)"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "auth",
+        "table": {
+          "login": "Log in",
+          "ref": "$t(ok)",
+          "x:y": "colon key"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "common",
+        "key": "ok"
+      },
+      {
+        "lng": "en",
+        "ns": "auth",
+        "key": "login"
+      },
+      {
+        "lng": "en",
+        "ns": "common",
+        "key": "ref"
+      },
+      {
+        "lng": "en",
+        "ns": "auth",
+        "key": "ref"
+      },
+      {
+        "lng": "en",
+        "ns": "auth",
+        "key": "x:y"
+      },
+      {
+        "lng": "en",
+        "ns": "common",
+        "key": "login"
+      }
+    ]
+  },
+  {
+    "name": "plurals",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "item_one": "{{count}} item",
+          "item_other": "{{count}} items",
+          "item_zero": "no items",
+          "place_ordinal_one": "{{count}}st",
+          "place_ordinal_two": "{{count}}nd",
+          "place_ordinal_few": "{{count}}rd",
+          "place_ordinal_other": "{{count}}th",
+          "onlyother_other": "only other {{count}}",
+          "plain": "plain {{count}}"
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "table": {
+          "item_zero": "z",
+          "item_one": "o",
+          "item_two": "t",
+          "item_few": "f",
+          "item_many": "m",
+          "item_other": "x"
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "table": {
+          "item_one": "{{count}} предмет",
+          "item_few": "{{count}} предмета",
+          "item_many": "{{count}} предметов"
+        }
+      },
+      {
+        "lng": "ja",
+        "ns": "translation",
+        "table": {
+          "item_other": "{{count}} 個"
+        }
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "table": {
+          "item_one": "{{count}} öğe",
+          "item_other": "{{count}} öğe"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 0
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 2
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1.5
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": "1"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "item"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "place",
+        "values": {
+          "count": 1,
+          "ordinal": true
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "place",
+        "values": {
+          "count": 2,
+          "ordinal": true
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "place",
+        "values": {
+          "count": 3,
+          "ordinal": true
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "place",
+        "values": {
+          "count": 11,
+          "ordinal": true
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "place",
+        "values": {
+          "count": 22,
+          "ordinal": true
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "onlyother",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "plain",
+        "values": {
+          "count": 3
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 0
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 2
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 5
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 11
+        }
+      },
+      {
+        "lng": "ar",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 100
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 3
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 5
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 21
+        }
+      },
+      {
+        "lng": "ru",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 2.5
+        }
+      },
+      {
+        "lng": "ja",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 0
+        }
+      },
+      {
+        "lng": "de",
+        "ns": "translation",
+        "key": "item",
+        "values": {
+          "count": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "context",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "friend": "A friend",
+          "friend_male": "A boyfriend",
+          "friend_female": "A girlfriend",
+          "friend_male_one": "{{count}} boyfriend",
+          "friend_male_other": "{{count}} boyfriends",
+          "friend_one": "{{count}} friend",
+          "friend_other": "{{count}} friends",
+          "level_1": "Level one"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "male"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "female"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "other"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": ""
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "male",
+          "count": 1
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "male",
+          "count": 4
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "context": "female",
+          "count": 4
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "friend",
+        "values": {
+          "count": 4
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "level",
+        "values": {
+          "context": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "interpolation",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "greet": "Hello {{name}}!",
+          "spaced": "Hi {{ name }}",
+          "twice": "{{a}} and {{a}} and {{b}}",
+          "deep": "{{user.name}} is {{user.age}}",
+          "dotted": "{{flat.var}}",
+          "unescaped": "raw {{- html}}",
+          "missing": "Hello {{nobody}}",
+          "undef": "Hello {{gone}}",
+          "fmt": "{{value, uppercase}}",
+          "fmtmissing": "{{nothing, number}}",
+          "num": "{{n}} and {{f}} and {{big}} and {{neg}}",
+          "arr": "{{list}}",
+          "obj": "{{o}}",
+          "nul": "[{{z}}]",
+          "bool": "{{t}}/{{f2}}",
+          "nested": "{{a{{b}}}}",
+          "newline": "{{line\nbreak}}",
+          "dollars": "{{price}}",
+          "self": "{{name}}"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "greet",
+        "values": {
+          "name": "Ada"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "greet"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "spaced",
+        "values": {
+          "name": "Ada"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "twice",
+        "values": {
+          "a": "x",
+          "b": "y"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "deep",
+        "values": {
+          "user": {
+            "name": "Ada",
+            "age": 36
+          }
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "dotted",
+        "values": {
+          "flat.var": "flat!"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "unescaped",
+        "values": {
+          "html": "<b>{{name}}</b>",
+          "name": "no"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "missing",
+        "values": {}
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "undef",
+        "values": {
+          "gone": null
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "fmt",
+        "values": {
+          "value": "abc"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "fmtmissing"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "num",
+        "values": {
+          "n": 3,
+          "f": 0.5,
+          "big": 1e+21,
+          "neg": -2
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "arr",
+        "values": {
+          "list": [
+            "a",
+            "b",
+            null
+          ]
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "obj",
+        "values": {
+          "o": {
+            "a": 1
+          }
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "nul",
+        "values": {
+          "z": ""
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "bool",
+        "values": {
+          "t": true,
+          "f2": false
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "nested",
+        "values": {
+          "b": "c",
+          "ac": "AC"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "newline",
+        "values": {
+          "line\nbreak": "nl"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "dollars",
+        "values": {
+          "price": "$& $1 $$"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "self",
+        "values": {
+          "name": "{{name}}"
+        }
+      }
+    ]
+  },
+  {
+    "name": "nesting",
+    "source": "en",
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "brand": "Acme",
+          "welcome": "Welcome to $t(brand)",
+          "chain": "[$t(welcome)]",
+          "withOpts": "$t(item, {\"count\": 3})",
+          "singleQuotes": "$t(item, {'count': 1})",
+          "withVar": "$t(item, {\"count\": {{n}} })",
+          "item_one": "{{count}} item",
+          "item_other": "{{count}} items",
+          "loop": "$t(loop)",
+          "loopA": "a $t(loopB)",
+          "loopB": "b $t(loopA)",
+          "missingNest": "x $t(nope) y",
+          "two": "$t(brand) & $t(brand)",
+          "ctx": "$t(friend, {\"context\": \"male\"})",
+          "friend": "friend",
+          "friend_male": "boyfriend",
+          "paren": "$t(brand) (c)",
+          "fmt": "$t(brand, uppercase)",
+          "inherits": "$t(hello)",
+          "hello": "Hello {{name}}",
+          "badJson": "$t(brand, {nope})",
+          "objectNest": "$t(group)",
+          "group": {
+            "a": "A"
+          },
+          "empty": "$t()",
+          "self2": "x $t(self2)",
+          "ctxLoop": "c $t(ctxLoop, {\"context\": \"k\"})",
+          "ctxLoop_k": "k"
+        }
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "table": {
+          "welcome": "$t(brand)'e hoş geldin"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "welcome"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "chain"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "withOpts"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "singleQuotes"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "withVar",
+        "values": {
+          "n": 7
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "loop"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "missingNest"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "two"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "ctx"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "paren"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "fmt"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "inherits",
+        "values": {
+          "name": "Ada"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "badJson"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "objectNest"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "empty"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "welcome"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "loopA"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "loopB"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "self2"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "ctxLoop"
+      }
+    ]
+  },
+  {
+    "name": "custom-options",
+    "source": "en",
+    "options": {
+      "keySeparator": false,
+      "nsSeparator": false,
+      "pluralSeparator": "|",
+      "contextSeparator": "#",
+      "interpolation": {
+        "prefix": "%{",
+        "suffix": "}",
+        "nestingPrefix": "@@(",
+        "nestingSuffix": ")@@"
+      }
+    },
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "a.b": "flat %{name}",
+          "a": {
+            "b": "nested"
+          },
+          "n|one": "%{count} one",
+          "n|other": "%{count} many",
+          "g": "neutral",
+          "g#f": "female",
+          "x:y": "colon",
+          "ref": "see @@(a.b)@@",
+          "old": "{{name}} stays"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "a.b",
+        "values": {
+          "name": "Ada"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "n",
+        "values": {
+          "count": 1
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "n",
+        "values": {
+          "count": 9
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "g",
+        "values": {
+          "context": "f"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "x:y"
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "ref",
+        "values": {
+          "name": "Bo"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "key": "old",
+        "values": {
+          "name": "Bo"
+        }
+      }
+    ]
+  },
+  {
+    "name": "same-separators",
+    "source": "en",
+    "options": {
+      "keySeparator": ".",
+      "nsSeparator": "."
+    },
+    "files": [
+      {
+        "lng": "en",
+        "ns": "common",
+        "table": {
+          "a": {
+            "b": "common a.b"
+          },
+          "common": {
+            "x": "inner"
+          }
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "other",
+        "table": {
+          "a": {
+            "b": "other a.b"
+          }
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "en",
+        "ns": "common",
+        "key": "a.b"
+      },
+      {
+        "lng": "en",
+        "ns": "common",
+        "key": "other.a.b"
+      },
+      {
+        "lng": "en",
+        "ns": "other",
+        "key": "a.b"
+      }
+    ]
+  },
+  {
+    "name": "fallbacks",
+    "source": "en",
+    "options": {
+      "fallbackLng": {
+        "pt-BR": [
+          "pt",
+          "es"
+        ],
+        "default": [
+          "en"
+        ]
+      }
+    },
+    "files": [
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "a": "en a",
+          "b": "en b",
+          "c": "en c",
+          "d": "en d"
+        }
+      },
+      {
+        "lng": "es",
+        "ns": "translation",
+        "table": {
+          "a": "es a",
+          "b": "es b"
+        }
+      },
+      {
+        "lng": "pt",
+        "ns": "translation",
+        "table": {
+          "a": "pt a"
+        }
+      },
+      {
+        "lng": "pt-BR",
+        "ns": "translation",
+        "table": {
+          "d": "br d"
+        }
+      },
+      {
+        "lng": "zh-Hant",
+        "ns": "translation",
+        "table": {
+          "a": "hant a"
+        }
+      },
+      {
+        "lng": "pt-pt",
+        "ns": "translation",
+        "table": {
+          "a": "pt-pt a"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "pt-BR",
+        "ns": "translation",
+        "key": "a"
+      },
+      {
+        "lng": "pt-BR",
+        "ns": "translation",
+        "key": "b"
+      },
+      {
+        "lng": "pt-BR",
+        "ns": "translation",
+        "key": "c"
+      },
+      {
+        "lng": "pt-BR",
+        "ns": "translation",
+        "key": "d"
+      },
+      {
+        "lng": "de",
+        "ns": "translation",
+        "key": "b"
+      },
+      {
+        "lng": "zh-Hant-TW",
+        "ns": "translation",
+        "key": "a"
+      },
+      {
+        "lng": "pt-PT",
+        "ns": "translation",
+        "key": "a"
+      },
+      {
+        "lng": "pt-pt",
+        "ns": "translation",
+        "key": "a"
+      }
+    ],
+    "hierarchy": [
+      "pt-BR",
+      "de",
+      "zh-Hant-TW",
+      "pt_BR",
+      "en",
+      "dev"
+    ]
+  },
+  {
+    "name": "fallback-list",
+    "source": "tr",
+    "options": {
+      "fallbackLng": [
+        "de",
+        "en"
+      ]
+    },
+    "files": [
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "table": {
+          "a": "tr a"
+        }
+      },
+      {
+        "lng": "de",
+        "ns": "translation",
+        "table": {
+          "b": "de b"
+        }
+      },
+      {
+        "lng": "en",
+        "ns": "translation",
+        "table": {
+          "b": "en b",
+          "c": "en c"
+        }
+      }
+    ],
+    "calls": [
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "a"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "b"
+      },
+      {
+        "lng": "tr",
+        "ns": "translation",
+        "key": "c"
+      },
+      {
+        "lng": "fr",
+        "ns": "translation",
+        "key": "a"
+      }
+    ],
+    "hierarchy": [
+      "tr",
+      "fr-CA"
+    ]
+  }
+]

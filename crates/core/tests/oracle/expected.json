@@ -1,0 +1,229 @@
+[
+  {
+    "name": "lookup",
+    "calls": [
+      "Hello",
+      "Merhaba",
+      "Home",
+      "Ana sayfa",
+      "Deeper",
+      "Flat with dot",
+      "Dotted inside group",
+      "missing",
+      "missing.deep",
+      "empty",
+      "empty",
+      "5",
+      "true",
+      "list",
+      "two",
+      "obj",
+      "nulled",
+      "dot at end",
+      "space key",
+      "Hello",
+      "Merhaba"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "namespaces",
+    "calls": [
+      "OK",
+      "Log in",
+      "Log in",
+      "ok",
+      "colon key",
+      "login"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "plurals",
+    "calls": [
+      "no items",
+      "1 item",
+      "2 items",
+      "1.5 items",
+      "item",
+      "item",
+      "1st",
+      "2nd",
+      "3rd",
+      "11th",
+      "22nd",
+      "only other 1",
+      "plain 3",
+      "z",
+      "o",
+      "t",
+      "f",
+      "m",
+      "x",
+      "1 предмет",
+      "3 предмета",
+      "5 предметов",
+      "21 предмет",
+      "2.5 items",
+      "1 個",
+      "1 öğe",
+      "0 öğe",
+      "1 item"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "context",
+    "calls": [
+      "A friend",
+      "A boyfriend",
+      "A girlfriend",
+      "{{count}} friends",
+      "A friend",
+      "1 boyfriend",
+      "4 boyfriends",
+      "A girlfriend",
+      "4 friends",
+      "Level one"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "interpolation",
+    "calls": [
+      "Hello Ada!",
+      "Hello {{name}}!",
+      "Hi Ada",
+      "x and x and y",
+      "Ada is 36",
+      "flat!",
+      "raw <b>{{name}}</b>",
+      "Hello {{nobody}}",
+      "Hello ",
+      "abc",
+      "{{nothing, number}}",
+      "3 and 0.5 and 1e+21 and -2",
+      "a,b,",
+      "[object Object]",
+      "[]",
+      "true/false",
+      "{{a{{b}}}}",
+      "{{line\nbreak}}",
+      "$& $1 $$",
+      "{{name}}"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "nesting",
+    "calls": [
+      "Welcome to Acme",
+      "[Welcome to Acme]",
+      "3 items",
+      "1 item",
+      "7 items",
+      "",
+      "x nope y",
+      "Acme & Acme",
+      "boyfriend",
+      "Acme (c)",
+      "Acme",
+      "Hello Ada",
+      "brand,{nope}",
+      "group",
+      "",
+      "Acme'e hoş geldin",
+      "a b ",
+      "b a ",
+      "x x ",
+      "c k"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "custom-options",
+    "calls": [
+      "flat Ada",
+      "1 one",
+      "9 many",
+      "female",
+      "colon",
+      "see flat Bo",
+      "{{name}} stays"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "same-separators",
+    "calls": [
+      "common a.b",
+      "other.a.b",
+      "other a.b"
+    ],
+    "hierarchy": []
+  },
+  {
+    "name": "fallbacks",
+    "calls": [
+      "pt a",
+      "es b",
+      "c",
+      "br d",
+      "en b",
+      "hant a",
+      "pt-pt a",
+      "pt-pt a"
+    ],
+    "hierarchy": [
+      [
+        "pt-BR",
+        "pt",
+        "es"
+      ],
+      [
+        "de",
+        "en"
+      ],
+      [
+        "zh-Hant-TW",
+        "zh-Hant",
+        "zh",
+        "en"
+      ],
+      [
+        "pt_BR",
+        "pt",
+        "en"
+      ],
+      [
+        "en"
+      ],
+      [
+        "dev",
+        "en"
+      ]
+    ]
+  },
+  {
+    "name": "fallback-list",
+    "calls": [
+      "tr a",
+      "de b",
+      "en c",
+      "a"
+    ],
+    "hierarchy": [
+      [
+        "tr",
+        "de",
+        "en"
+      ],
+      [
+        "fr-CA",
+        "fr",
+        "de",
+        "en"
+      ]
+    ]
+  }
+]
