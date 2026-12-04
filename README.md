@@ -26,7 +26,7 @@ TranslationCraft is a desktop editor for i18next translation files. Open a folde
 
   Each language gets the plural forms its own CLDR rules need.
 - **ICU MessageFormat**, as `i18next-icu` reads it: plural, selectordinal and select, number, date and time with named styles and skeletons, `offset:`, `#`, and apostrophe quoting. When a project's texts look like ICU, the status bar offers to read them that way.
-- **Preview**: each text rendered by a Rust port of i18next and `Intl`, with its tags drawn as what they mean (`{b}`, `<b>` and `[b]` bold; italic, underline, strike-through, code; `<br/>` a line break). You fill in its variables; a select argument is picked from its keys, and a count shows the plural category it lands in.
+- **Preview**: each text rendered by a Rust port of i18next and `Intl`, with its tags drawn as what they mean (`{b}`, `<b>` and `[b]` bold; italic, strike-through, code; `<br/>` a line break). You fill in its variables; a select argument is picked from its keys, and a count shows the plural category it lands in.
 - **Checks**: each translation is held to its source:
   - the same variables
   - the same tags (HTML, `<Trans>`'s `<1>…</1>`, BBCode)

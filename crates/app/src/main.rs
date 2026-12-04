@@ -394,7 +394,7 @@ fn languages(ui: &mut craft::egui::Ui, s: &mut State) {
         .width(LeastWidth::SideMenu)
         .wrap_width(WrapWidth::Column)
         .sizing(Sizing::FillHeight)
-        .pad(Pad::Tight)
+        .pad(Pad::Regular)
         .gap(Gap::Stack)
         .header(|ui, _| {
             Text::new(doc.project().name.clone()).role(TypeRole::Title).elide(Elide::End).show(ui);
@@ -596,7 +596,7 @@ fn body(ui: &mut craft::egui::Ui, _cx: &mut BodyCx<'_>, s: &mut State) {
         .fill()
         .gap(Gap::Row)
         .header(|ui, _| {
-            Line::new().pad(Pad::Tight).gap(Gap::Row).show(ui, |ui, _| {
+            Line::new().pad(Pad::Regular).gap(Gap::Row).show(ui, |ui, _| {
                 Text::new(name.clone()).role(TypeRole::Heading).show(ui);
                 Segmented::new(w.show.clone(), Bind::bound(&mut s.filter), &filters).show(ui);
             });

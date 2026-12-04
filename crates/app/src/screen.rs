@@ -282,7 +282,7 @@ fn snapshot_png() {
         &[
             (
                 "en",
-                r#"{"game":{"info":{"rtp3":"When \"{b}Super Freespin Buy{/b}\" is active the {b}RTP{/b} is {b}%{{superBonusBuyRtp}}{/b}","title":"Hello {{name}}","bye":"Bye","item_one":"{{count}} item","item_other":"{{count}} items","rich":"Tap <b>Spin</b> to <i>start</i><br/>Good luck [u]friend[/u]"}}}"#,
+                r#"{"game":{"info":{"rtp3":"When \"{b}Super Freespin Buy{/b}\" is active the {b}RTP{/b} is {b}%{{superBonusBuyRtp}}{/b}","title":"Hello {{name}}","bye":"Bye","item_one":"{{count}} item","item_other":"{{count}} items","rich":"Tap <b>Spin</b> to <i>start</i><br/>Good luck [u]friend[/u], {s}old{/s} <code>x = 1</code>"}}}"#,
             ),
             (
                 "tr",
@@ -290,6 +290,15 @@ fn snapshot_png() {
             ),
         ],
     );
+    if std::env::var("SNAP_MANY").is_ok() {
+        for lng in
+            ["de", "fr", "es", "it", "pt-BR", "ru", "ja", "ko", "zh-CN", "ar", "pl", "nl", "sv", "fi", "da", "cs", "el", "hu", "ro", "uk", "id", "th"]
+        {
+            let folder = dir.join("locales").join(lng);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("common.json"), r#"{"game":{"info":{"title":"x"}}}"#).unwrap();
+        }
+    }
     let state = Rc::new(RefCell::new(State::default()));
     state.borrow_mut().ai.keys = Arc::new(Memory::default());
     if case == "welcome" {
@@ -298,6 +307,7 @@ fn snapshot_png() {
         open(&mut state.borrow_mut(), dir);
     }
     if let Ok(lng) = std::env::var("SNAP_LNG") {
+        state.borrow_mut().languages = craft::behavior::Selection::single(lng.clone());
         state.borrow_mut().language = lng;
     }
     let shown = Rc::clone(&state);
@@ -306,6 +316,7 @@ fn snapshot_png() {
     f.record_paint();
     let (width, height) = match case.as_str() {
         "small" => (1100.0, 700.0),
+        "short" => (1100.0, 420.0),
         _ => (1440.0, 900.0),
     };
     f.window(Vec2::new(width, height)).settle();
@@ -315,6 +326,9 @@ fn snapshot_png() {
     }
     if case == "new-key" {
         fire(&mut state.borrow_mut(), AppCommand::AddKey);
+    }
+    if case == "ai" {
+        fire(&mut state.borrow_mut(), AppCommand::AiSettings);
     }
     f.settle();
     for _ in 0..30 {
