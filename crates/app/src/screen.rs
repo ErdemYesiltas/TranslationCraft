@@ -263,3 +263,60 @@ fn texts_that_look_like_icu_are_offered_and_read_as_icu() {
     assert!(state.borrow().doc.as_ref().is_some_and(|d| !d.project().options.icu));
     assert!(shows(&f, offer));
 }
+
+#[test]
+#[ignore]
+fn snapshot_png() {
+    let case = std::env::var("SNAP_CASE").unwrap_or_default();
+    let dir = folder(
+        "snapshot",
+        &[
+            (
+                "en",
+                r#"{"game":{"info":{"rtp3":"When \"{b}Super Freespin Buy{/b}\" is active the {b}RTP{/b} is {b}%{{superBonusBuyRtp}}{/b}","title":"Hello {{name}}","bye":"Bye","item_one":"{{count}} item","item_other":"{{count}} items","rich":"Tap <b>Spin</b> to <i>start</i><br/>Good luck [u]friend[/u]"}}}"#,
+            ),
+            (
+                "tr",
+                r#"{"game":{"info":{"rtp3":"\"{b}Süper Freespin Satın Al{/b}\" aktifken {b}RTP{/b} değeri: {b}%{{superBonusBuyRtp}}{/b}","title":"Merhaba","item_one":"{{count}} öğe"}}}"#,
+            ),
+        ],
+    );
+    let state = Rc::new(RefCell::new(State::default()));
+    state.borrow_mut().ai.keys = Arc::new(Memory::default());
+    if case != "welcome" {
+        open(&mut state.borrow_mut(), dir);
+    }
+    if let Ok(lng) = std::env::var("SNAP_LNG") {
+        state.borrow_mut().language = lng;
+    }
+    let shown = Rc::clone(&state);
+    let mut f = Fixture::new(move |ui| shell(ui, &mut shown.borrow_mut()));
+    f.record_paint();
+    let (width, height) = match case.as_str() {
+        "small" => (1100.0, 700.0),
+        _ => (1440.0, 900.0),
+    };
+    f.window(Vec2::new(width, height)).settle();
+    if let Ok(key) = std::env::var("SNAP_KEY") {
+        let row = f.by_label(&key).unwrap_or_else(|| panic!("no {key:?} row"));
+        f.click(&row).settle();
+    }
+    if case == "new-key" {
+        fire(&mut state.borrow_mut(), AppCommand::AddKey);
+    }
+    f.settle();
+    for _ in 0..30 {
+        f.frame(Vec::new());
+    }
+    let paint = f.take_paint().unwrap();
+    let mut renderer = craft::ui::testing::snapshot::Renderer::new();
+    let mut image = renderer.render(f.ctx(), paint).unwrap();
+    for pixel in image.pixels_mut() {
+        let a = f32::from(pixel.0[3]) / 255.0;
+        for c in 0..3 {
+            pixel.0[c] = (f32::from(pixel.0[c]) * a + 128.0 * (1.0 - a)) as u8;
+        }
+        pixel.0[3] = 255;
+    }
+    image.save(std::env::var("SNAP_OUT").unwrap()).unwrap();
+}

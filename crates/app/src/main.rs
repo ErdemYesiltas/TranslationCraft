@@ -19,7 +19,7 @@ use craft::ui::buttons::{Button, IconButton};
 use craft::ui::choice::{Checkbox, Segmented};
 use craft::ui::contract::{
     Bind, BodyCx, ColumnSpec, CommandSet as _, Entry, Gap, LeastWidth, Pad, Props as _, Scroll, SelectMode, Show as _, ShowCollection as _,
-    ShowContainer as _, Sizing,
+    ShowContainer as _, Sizing, WrapWidth,
 };
 use craft::ui::display::{Divider, Text};
 use craft::ui::layout_components::{Row as Line, Stack};
@@ -770,9 +770,14 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
     let mut translate = false;
     let is_source = lng == doc.view().source;
     let ai_ready = s.ai.setup.ready() && s.ai.job.is_none();
-    Stack::new().width(LeastWidth::DockColumn).sizing(Sizing::FillHeight).pad(Pad::Regular).gap(Gap::Stack).scroll(Scroll::vertical()).show(
-        ui,
-        |ui, _| {
+    Stack::new()
+        .width(LeastWidth::DockColumn)
+        .wrap_width(WrapWidth::Column)
+        .sizing(Sizing::FillHeight)
+        .pad(Pad::Regular)
+        .gap(Gap::Stack)
+        .scroll(Scroll::vertical())
+        .show(ui, |ui, _| {
             let view = doc.view();
             Text::new(split_id(&id).1.to_string()).role(TypeRole::Title).show(ui);
             Text::new(split_id(&id).0.to_string()).shade(craft::ui::display::Shade::Muted).show(ui);
@@ -804,8 +809,7 @@ fn inspector(ui: &mut craft::egui::Ui, s: &mut State) {
             if !is_source && !s.ai.setup.ready() {
                 Text::new(w.set_up.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
             }
-        },
-    );
+        });
     let message = &mut s.message;
     if edited && s.draft.text != doc.view().text(&lng, &id).unwrap_or_default() {
         let text = (!s.draft.text.is_empty()).then(|| s.draft.text.clone());

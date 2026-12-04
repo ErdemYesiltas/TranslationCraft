@@ -24,4 +24,4 @@ raw-window-handle = "0.6.2"
 craft-i18n-build = { workspace = true }
 
 [dev-dependencies]
-craft = { workspace = true, features = ["screen-testing"] }
+craft = { workspace = true, features = ["screen-testing", "suite"] }
