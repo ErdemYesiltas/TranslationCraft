@@ -69,6 +69,8 @@ pub struct Cache {
     pub rows: Vec<Row>,
     langs_at: Option<u64>,
     pub languages: Vec<LangRow>,
+    /// Texts that look like ICU MessageFormat in a project not read as ICU.
+    pub looks_icu: bool,
 }
 
 impl Cache {
@@ -80,6 +82,7 @@ impl Cache {
         }
         if self.langs_at != Some(revision) {
             self.languages = languages_of(view);
+            self.looks_icu = !view.options().icu && view.values.get(&view.source).is_some_and(|v| translationcraft_core::icu::looks_like(v.values()));
             self.langs_at = Some(revision);
         }
     }

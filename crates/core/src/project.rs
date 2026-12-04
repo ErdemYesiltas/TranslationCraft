@@ -268,7 +268,8 @@ pub fn view_of(project: &Project, checker: Option<Arc<Checker>>) -> Result<View,
     others.sort();
     let languages: Vec<String> = std::iter::once(source.clone()).chain(others).collect();
     let source_ids: Vec<String> = values.entry(source.clone()).or_default().keys().cloned().collect();
-    let plurals = Plurals::of_source(source_ids.iter().map(String::as_str), &source, &project.options.plural_separator);
+    let icu = project.options.icu;
+    let plurals = Plurals::of_source(source_ids.iter().map(String::as_str).filter(|_| !icu), &source, &project.options.plural_separator);
     let mut ids = HashMap::new();
     let mut expected = HashMap::new();
     for lng in &languages {
@@ -278,7 +279,7 @@ pub fn view_of(project: &Project, checker: Option<Arc<Checker>>) -> Result<View,
         ids.insert(lng.clone(), own.iter().cloned().chain(extra).collect::<Vec<_>>());
         expected.insert(lng.clone(), listed);
     }
-    let contexts = contexts_of(&source_ids, &plurals, &project.options.context_separator);
+    let contexts = if icu { Vec::new() } else { contexts_of(&source_ids, &plurals, &project.options.context_separator) };
     let chains = chains_of(&languages, &source, &project.options);
     Ok(View { source, languages, namespaces, values, ids, expected, plurals, contexts, chains, identical: project.identical.clone(), checker })
 }

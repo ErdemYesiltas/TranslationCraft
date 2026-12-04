@@ -18,4 +18,6 @@ pub enum AppCommand {
     AiSettings,
     #[command(label = "Translate Missing")]
     TranslateMissing,
+    #[command(label = "Read as ICU MessageFormat")]
+    IcuFormat,
 }

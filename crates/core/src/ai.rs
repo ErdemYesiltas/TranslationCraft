@@ -2,9 +2,10 @@
 //! the language needs, the context a text is read in, and each reply checked the way a translator's
 //! is. No I/O: the caller hands in the function that asks a model.
 
-use crate::checks::{Kind, Problem};
+use crate::checks::{Kind, Mark, Problem};
+use crate::icu::{self, Node};
 use crate::intl::language_name;
-use crate::plurals::{context_in, sample_count};
+use crate::plurals::{categories_of, context_in, sample_count};
 use crate::project::{View, split_id};
 use crate::status::{problems_of, source_text};
 use serde_json::{Map, Value, json};
@@ -47,8 +48,31 @@ const BATCH: usize = 20;
 const BATCH_BYTES: usize = 6 * 1024;
 const EXAMPLES: usize = 8;
 
+/// A mark the translation must carry whole: a tag, `#`, or an argument with no cases inside.
+fn kept(part: &str, mark: Mark, icu: bool) -> bool {
+    if !icu || mark == Mark::Tag || part == "#" {
+        return true;
+    }
+    part.starts_with('{') && matches!(icu::parse(part).as_deref(), Ok([Node::Arg(_) | Node::Number { .. } | Node::Date { .. }]))
+}
+
+/// What the model needs to know of an ICU text's plurals: each case the language has.
+fn icu_notes(source: &str, lng: &str) -> Vec<String> {
+    let Ok(nodes) = icu::parse(source) else { return Vec::new() };
+    let mut out = Vec::new();
+    for (name, ordinal, _) in icu::plurals_of(&nodes) {
+        let cases: Vec<&str> = categories_of(lng, ordinal).into_iter().map(|c| c.name()).collect();
+        let note = format!("{} \"{name}\" needs the cases {}", if ordinal { "selectordinal" } else { "plural" }, cases.join(", "));
+        if !out.contains(&note) {
+            out.push(note);
+        }
+    }
+    out
+}
+
 pub fn items_for(view: &View, lng: &str, ids: &[String]) -> Vec<Item> {
     let sep = &view.options().context_separator;
+    let icu = view.options().icu;
     ids.iter()
         .filter_map(|id| {
             let source = source_text(view, id);
@@ -57,11 +81,11 @@ pub fn items_for(view: &View, lng: &str, ids: &[String]) -> Vec<Item> {
             }
             let mut keep: Vec<String> = Vec::new();
             for (part, mark) in view.checker.split_marks(source) {
-                if mark.is_some() && !keep.contains(&part) {
+                if mark.is_some_and(|m| kept(&part, m, icu)) && !keep.contains(&part) {
                     keep.push(part);
                 }
             }
-            let mut notes = Vec::new();
+            let mut notes = if icu { icu_notes(source, lng) } else { Vec::new() };
             if let Some(p) = view.plurals.form(id) {
                 let n = sample_count(lng, p.category, p.ordinal);
                 let kind = if p.ordinal { "ordinal plural form" } else { "plural form" };
@@ -94,7 +118,7 @@ fn language(code: &str) -> String {
     }
 }
 
-pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, String)]) -> String {
+pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, String)], icu: bool) -> String {
     let list: Vec<Value> = items
         .iter()
         .enumerate()
@@ -126,6 +150,14 @@ pub fn prompt(items: &[Item], source_lng: &str, lng: &str, examples: &[(String, 
         language(lng),
         language(lng),
     );
+    if icu {
+        p.push_str(
+            "- Texts are ICU MessageFormat. Keep every {argument} and the structure of each plural, selectordinal and \
+             select: the argument names, the keywords and the select keys stay as they are; translate only the text \
+             inside a case's braces, and keep # in it. A note naming a plural's cases means: write exactly those cases \
+             for the target language, each in its own words.\n",
+        );
+    }
     if !examples.is_empty() {
         let shown: Vec<Value> = examples.iter().map(|(s, t)| json!({"text": s, "translation": t})).collect();
         p.push_str("- Follow the words and tone of these translations the app already has:\n");
@@ -152,7 +184,7 @@ fn edged(source: &str, text: &str) -> String {
 }
 
 fn broken(problems: &[Problem]) -> bool {
-    problems.iter().any(|p| matches!(p.kind, Kind::Marks | Kind::Tags))
+    problems.iter().any(|p| matches!(p.kind, Kind::Marks | Kind::Tags | Kind::Syntax | Kind::Forms))
 }
 
 /// Translate `ids` of `lng` in batches. A batch whose reply doesn't parse is halved; a text whose
@@ -199,7 +231,7 @@ fn batch(
     ask: &mut dyn FnMut(&str) -> Result<String, AskError>,
     out: &mut Translated,
 ) -> Result<(), String> {
-    let texts = match ask(&prompt(items, &view.source, lng, examples)) {
+    let texts = match ask(&prompt(items, &view.source, lng, examples, view.options().icu)) {
         Ok(reply) => parse_reply(&reply, items.len()),
         Err(AskError::Split) => None,
         Err(AskError::Stop(why)) => return Err(why),
@@ -250,7 +282,7 @@ mod tests {
     #[test]
     fn the_prompt_names_the_languages_and_lists_the_marks() {
         let items = [Item { id: "common:paid".into(), source: "Paid {{amount}}\nnow".into(), keep: vec!["{{amount}}".into()], note: None }];
-        let p = prompt(&items, "en", "tr", &[("Save".into(), "Kaydet".into())]);
+        let p = prompt(&items, "en", "tr", &[("Save".into(), "Kaydet".into())], false);
         assert!(p.contains("from English (en) to Turkish (tr)"), "{p}");
         assert!(p.contains("\"keep\": [\n      \"{{amount}}\"\n    ]"), "{p}");
         assert!(p.contains("\"text\": \"Paid {{amount}}\\nnow\""), "{p}");

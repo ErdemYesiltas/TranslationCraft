@@ -1,9 +1,11 @@
 //! What the preview renders a key with: a value per interpolation (a sample where its box is
-//! empty, shaped as its format wants), the count of a plural and the context.
+//! empty, shaped as its format wants), the count of a plural and the context. An ICU text's are its
+//! arguments: a select's keys to pick from, a plural's count, a date as a day.
 
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use translationcraft_core::engine::{Engine, Opts};
+use translationcraft_core::icu;
 use translationcraft_core::intl::{noon_of, to_number};
 use translationcraft_core::plurals::{PluralForm, context_in, sample_count};
 use translationcraft_core::project::{View, split_id};
@@ -22,6 +24,8 @@ pub struct Inputs {
 pub struct Var {
     pub name: String,
     pub format: Option<String>,
+    /// A select's keys.
+    pub choices: Vec<String>,
 }
 
 /// What the preview of a key reads: the key i18next is asked for, the variables it fills, its plural
@@ -36,8 +40,31 @@ pub struct Plan {
     nested: Vec<String>,
 }
 
+fn icu_plan(source: &str, id: &str) -> Plan {
+    let nodes = icu::parse(source).unwrap_or_default();
+    let selects = icu::selects_of(&nodes);
+    let vars = icu::variables_of(&nodes)
+        .into_iter()
+        .map(|(name, kind)| {
+            let format = match kind.as_str() {
+                "" => None,
+                "date" | "time" => Some("datetime".to_string()),
+                "number" => Some("number".to_string()),
+                _ => Some(kind),
+            };
+            let choices = selects.iter().find(|(n, _)| *n == name).map(|(_, keys)| keys.clone()).unwrap_or_default();
+            Var { name, format, choices }
+        })
+        .collect();
+    let (ns, key) = split_id(id);
+    Plan { ns: ns.to_string(), key: key.to_string(), vars, plural: None, contexts: Vec::new(), own_context: None, nested: Vec::new() }
+}
+
 pub fn plan_of(view: &View, id: &str) -> Plan {
     let options = view.options();
+    if options.icu {
+        return icu_plan(source_text(view, id), id);
+    }
     let plural = view.plurals.form(id);
     let own = context_in(&view.contexts, &view.plurals, id, &options.context_separator);
     let read = own.as_ref().map(|(base, _)| base.clone()).or_else(|| plural.as_ref().map(|p| p.base.clone())).unwrap_or_else(|| id.to_string());
@@ -49,7 +76,7 @@ pub fn plan_of(view: &View, id: &str) -> Plan {
         .variables_of(source)
         .into_iter()
         .filter(|n| *n != "count" || plural.is_none())
-        .map(|n| Var { name: n.to_string(), format: formats.iter().find(|(v, _)| v == n).map(|(_, f)| f.clone()) })
+        .map(|n| Var { name: n.to_string(), format: formats.iter().find(|(v, _)| v == n).map(|(_, f)| f.clone()), choices: Vec::new() })
         .collect();
     let nesting = &options.interpolation.nesting_prefix;
     let in_nestings = checker.marks_of(source).into_iter().filter(|m| m.starts_with(nesting.as_str())).collect::<Vec<_>>().join(" ");
@@ -90,6 +117,9 @@ fn value_of(format: Option<&str>, raw: &str, name: &str, now: f64) -> Value {
                 noon_of(raw).map_or_else(|| Value::String(raw.into()), number)
             }
         }
+        Some("plural" | "selectordinal") if empty => 5.into(),
+        Some("plural" | "selectordinal") => number(to_number(&Value::String(raw.into()))),
+        Some("select") if empty => "other".into(),
         Some("list") if empty => ["A", "B", "C"].into_iter().map(Value::from).collect(),
         Some("list") => raw.split(',').map(str::trim).filter(|x| !x.is_empty()).map(Value::from).collect(),
         _ if empty => Value::String(format!("{{{name}}}")),
@@ -123,7 +153,11 @@ pub fn render(view: &View, engine: &Engine, plan: &Plan, inputs: &Inputs, now: f
     for v in &plan.vars {
         let raw = inputs.values.get(&v.name).map_or("", String::as_str);
         let value = if plan.nested.contains(&v.name) && raw.is_empty() { 2.into() } else { value_of(v.format.as_deref(), raw, &v.name, now) };
-        set_path(&mut options, &v.name, value, &sep);
+        if view.options().icu {
+            options.insert(v.name.clone(), value);
+        } else {
+            set_path(&mut options, &v.name, value, &sep);
+        }
     }
     if let Some(p) = &plan.plural {
         options.insert("count".into(), number(to_number(&Value::String(inputs.count.clone()))));
@@ -168,5 +202,37 @@ mod tests {
         let inputs = inputs_for(&plan, "en", "common:item_one");
         assert_eq!(inputs.count, "1");
         assert_eq!(render(&view, &engine, &plan, &inputs, 0.0), "1 item");
+    }
+
+    #[test]
+    fn an_icu_text_takes_its_arguments_flat() {
+        let files = [
+            ("translationcraft.json".to_string(), r#"{"i18next": {"icu": true}}"#.to_string()),
+            (
+                "locales/en/common.json".to_string(),
+                r#"{"cats":"{g, select, male {He} other {They}} had {n, plural, one {# cat} other {# cats}} on {d, date, ::yMMMd}, {who}"}"#
+                    .to_string(),
+            ),
+        ];
+        let (project, _) = open_project(&files, "x");
+        let view = view_of(&project, None).unwrap();
+        let engine = engine_of(&project).with_formats(Box::new(Intl));
+        let plan = plan_of(&view, "common:cats");
+        let shown: Vec<_> = plan.vars.iter().map(|v| (v.name.as_str(), v.format.as_deref(), v.choices.join("|"))).collect();
+        assert_eq!(
+            shown,
+            [
+                ("g", Some("select"), "male|other".to_string()),
+                ("n", Some("plural"), String::new()),
+                ("d", Some("datetime"), String::new()),
+                ("who", None, String::new())
+            ]
+        );
+        let mut inputs = inputs_for(&plan, "en", "common:cats");
+        assert_eq!(render(&view, &engine, &plan, &inputs, 1_767_355_200_000.0), "They had 5 cats on Jan 2, 2026, {who}");
+        inputs.values.insert("g".into(), "male".into());
+        inputs.values.insert("n".into(), "1".into());
+        inputs.values.insert("who".into(), "Ada".into());
+        assert_eq!(render(&view, &engine, &plan, &inputs, 1_767_355_200_000.0), "He had 1 cat on Jan 2, 2026, Ada");
     }
 }

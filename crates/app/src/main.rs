@@ -197,6 +197,16 @@ fn fire(s: &mut State, command: AppCommand) {
             });
             s.ai.start(view, &s.language, ids);
         }
+        AppCommand::IcuFormat => {
+            if let Some(doc) = &mut s.doc {
+                let edited = doc.edit("icu", |p| {
+                    let mut p = p.clone();
+                    p.options.icu = !p.options.icu;
+                    Ok(p)
+                });
+                report(&mut s.message, edited);
+            }
+        }
     }
 }
 
@@ -322,6 +332,7 @@ fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
     let (can_undo, can_redo, unsaved) =
         s.doc.as_ref().map_or((false, false, false), |d| (d.history().can_undo(), d.history().can_redo(), !d.unsaved().is_empty()));
     let mut missing = false;
+    let mut icu = false;
     let _ = Bar::new("Tools", BarKind::Options)
         .trailing(|ui, _| {
             if s.doc.is_some() {
@@ -339,6 +350,9 @@ fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
                 Divider::vertical().show(ui);
                 Segmented::new(w.show.clone(), Bind::bound(&mut s.filter), &filters).show(ui);
                 Divider::vertical().show(ui);
+                let mut on = s.doc.as_ref().is_some_and(|d| d.project().options.icu);
+                icu = Checkbox::new(Bind::bound(&mut on)).label(w.icu.clone()).show(ui).events.committed().is_some();
+                Divider::vertical().show(ui);
                 IconButton::command(IconId::new("settings"), AppCommand::AiSettings).show(ui);
                 let is_source = s.doc.as_ref().is_some_and(|d| d.view().source == s.language);
                 missing = !is_source && Button::new(w.translate_missing.clone()).enabled(s.ai.setup.ready() && s.ai.job.is_none()).show(ui).clicked();
@@ -346,6 +360,9 @@ fn toolbar(ui: &mut craft::egui::Ui, s: &mut State) {
         });
     if missing {
         fire(s, AppCommand::TranslateMissing);
+    }
+    if icu {
+        fire(s, AppCommand::IcuFormat);
     }
 }
 
@@ -538,6 +555,8 @@ fn problem_text(w: &Words, p: &Problem) -> String {
         Kind::Edges => w.problem_edges.as_str().to_owned(),
         Kind::Glued => w.problem_glued.as_str().to_owned(),
         Kind::Nesting => w.problem_nesting.fill(&args),
+        Kind::Syntax => w.problem_syntax.fill(&[("found", &found.to_lowercase().replace('_', " "))]),
+        Kind::Forms => w.problem_forms.fill(&args),
     }
 }
 
@@ -563,13 +582,31 @@ fn preview_inputs(ui: &mut craft::egui::Ui, w: &Words, plan: &preview::Plan, inp
             Some("list") => w.list_hint.clone(),
             Some("datetime") => w.date_hint.clone(),
             Some("number" | "currency" | "relativetime") => "1234.5".into(),
+            Some("plural" | "selectordinal") => "5".into(),
             _ => format!("{{{}}}", v.name).into(),
         };
+        let value = inputs.values.entry(v.name.clone()).or_default();
         Line::new().gap(Gap::Row).show(ui, |ui, _| {
             Text::new(v.name.clone()).role(TypeRole::Mono).show(ui);
-            TextField::new(v.name.clone(), Bind::bound(inputs.values.entry(v.name.clone()).or_default())).placeholder(hint.clone()).show(ui);
-            if let Some(f) = &v.format {
-                Text::new(f.clone()).shade(craft::ui::display::Shade::Muted).show(ui);
+            if v.choices.is_empty() {
+                TextField::new(v.name.clone(), Bind::bound(&mut *value)).placeholder(hint.clone()).show(ui);
+            } else {
+                if value.is_empty() {
+                    "other".clone_into(value);
+                }
+                let entries: Vec<Entry<String>> = v.choices.iter().map(|c| Entry::new(c.clone(), c.clone())).collect();
+                Select::new(v.name.clone(), Bind::bound(&mut *value), &entries).show(ui);
+            }
+            let shown = match v.format.as_deref() {
+                Some(kind @ ("plural" | "selectordinal")) => {
+                    let n = if value.trim().is_empty() { 5.0 } else { value.trim().parse().unwrap_or(f64::NAN) };
+                    Some(format!("{kind} · {}", select(&inputs.lng, n, kind == "selectordinal").name()))
+                }
+                Some("select") | None => None,
+                Some(f) => Some(f.to_string()),
+            };
+            if let Some(f) = shown {
+                Text::new(f).shade(craft::ui::display::Shade::Muted).show(ui);
             }
         });
     }
@@ -791,6 +828,7 @@ fn status_bar(ui: &mut craft::egui::Ui, s: &mut State) {
     let w = env.words::<Words>();
     let mut interface = vec![Entry::new(String::new(), w.system.clone())];
     interface.extend(s.ui_languages.iter().map(|(code, name)| Entry::new(code.clone(), name.clone())));
+    let mut read_as_icu = false;
     let _ = Bar::new("Status", BarKind::Status)
         .trailing(|ui, _| {
             Select::new(w.interface.clone(), Bind::bound(&mut s.ui_language), &interface).show(ui);
@@ -810,6 +848,11 @@ fn status_bar(ui: &mut craft::egui::Ui, s: &mut State) {
                 if n > 0 {
                     Divider::vertical().show(ui);
                     Text::new(w.unsaved.text(n, &env.format().integer(n))).tone(Tone::Warn).show(ui);
+                }
+                if s.cache.looks_icu {
+                    Divider::vertical().show(ui);
+                    Text::new(w.looks_icu.clone()).show(ui);
+                    read_as_icu = Button::new(w.read_as_icu.clone()).show(ui).clicked();
                 }
             }
             match &s.message {
@@ -831,6 +874,9 @@ fn status_bar(ui: &mut craft::egui::Ui, s: &mut State) {
                 }
             }
         });
+    if read_as_icu {
+        fire(s, AppCommand::IcuFormat);
+    }
 }
 
 fn main() {

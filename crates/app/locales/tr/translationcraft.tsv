@@ -87,3 +87,9 @@
 	Translate Missing	Eksikleri Çevir
 @plural	Apply {n} text|Apply {n} texts	{n} metni uygula|{n} metni uygula
 @plural	{n} text got no usable translation|{n} texts got no usable translation	{n} metin için kullanılır çeviri gelmedi|{n} metin için kullanılır çeviri gelmedi
+	Not ICU MessageFormat: {found}.	ICU MessageFormat değil: {found}.
+	Plural cases this language has are missing: {found}.	Bu dilin çoğul durumları eksik: {found}.
+	ICU MessageFormat	ICU MessageFormat
+	These texts look like ICU MessageFormat.	Bu metinler ICU MessageFormat'a benziyor.
+	Read as ICU	ICU olarak oku
+	Read as ICU MessageFormat	ICU MessageFormat olarak oku

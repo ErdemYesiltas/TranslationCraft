@@ -79,6 +79,10 @@ pub fn problems_of(view: &View, lng: &str, id: &str, text: Option<&str>) -> Vec<
     if text.is_empty() {
         return Vec::new();
     }
+    if view.options().icu {
+        let source = if lng == view.source { "" } else { source_text(view, id) };
+        return view.checker.check_icu(source, text, lng);
+    }
     if lng == view.source {
         return nesting_problems(view, id, text);
     }

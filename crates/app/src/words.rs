@@ -75,10 +75,15 @@ craft::ui::words! {
         problem_edges: "problem.edges" = "A space at the start or end that the source doesn't have, or the other way round.";
         problem_glued: "problem.glued" = "A suffix glued to a variable breaks when the value changes; rebuild the sentence.";
         problem_nesting: template "problem.nesting" = "Nests {found}, which isn't a key: i18next shows the key itself.";
+        problem_syntax: template "problem.syntax" = "Not ICU MessageFormat: {found}.";
+        problem_forms: template "problem.forms" = "Plural cases this language has are missing: {found}.";
         none: "problem.none" = "none";
         unsaved: count "editor.unsaved" = "{n} file unsaved" | "{n} files unsaved";
         skipped: count "editor.skipped" = "{n} file left out" | "{n} files left out";
         saved: count "editor.saved" = "{n} file saved" | "{n} files saved";
+        icu: "format.icu" = "ICU MessageFormat";
+        looks_icu: "format.looksIcu" = "These texts look like ICU MessageFormat.";
+        read_as_icu: "format.readAsIcu" = "Read as ICU";
         st_ok: "status.ok" = "Done";
         st_fallback: "status.fallback" = "Falls back";
         st_missing: "status.missing" = "Missing";

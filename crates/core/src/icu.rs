@@ -46,6 +46,9 @@ enum Parent {
 struct Parser {
     s: Vec<char>,
     i: usize,
+    /// Where each run of plain text is, and each `#`, in chars.
+    texts: Vec<(usize, usize)>,
+    pounds: Vec<usize>,
 }
 
 /// `Pattern_White_Space`, what the parser skips between tokens.
@@ -116,10 +119,13 @@ impl Parser {
             } else if c == '}' && nesting > 0 {
                 break;
             } else if c == '#' && parent == Parent::Plural {
+                self.pounds.push(self.i);
                 self.i += 1;
                 out.push(Node::Pound);
             } else {
+                let start = self.i;
                 let text = self.literal(nesting, parent);
+                self.texts.push((start, self.i));
                 match out.last_mut() {
                     Some(Node::Text(t)) => t.push_str(&text),
                     _ => out.push(Node::Text(text)),
@@ -381,7 +387,55 @@ impl Parser {
 }
 
 pub fn parse(message: &str) -> Result<Vec<Node>, SyntaxError> {
-    Parser { s: message.chars().collect(), i: 0 }.message(0, Parent::None)
+    Parser { s: message.chars().collect(), i: 0, texts: Vec::new(), pounds: Vec::new() }.message(0, Parent::None)
+}
+
+/// Whether a project's texts read as ICU rather than i18next's own: some hold a plural, select,
+/// number or date, and none an i18next `{{…}}`.
+pub fn looks_like<'a>(texts: impl IntoIterator<Item = &'a String>) -> bool {
+    let mut seen = false;
+    for t in texts {
+        if t.contains("{{") {
+            return false;
+        }
+        seen = seen
+            || t.contains(',')
+                && parse(t).is_ok_and(|nodes| {
+                    nodes.iter().any(|n| matches!(n, Node::Plural { .. } | Node::Select { .. } | Node::Number { .. } | Node::Date { .. }))
+                });
+    }
+    seen
+}
+
+/// A message cut into its plain text (`false`) and its syntax (`true`): arguments, plural and select
+/// cases with their braces, `#`. `None` when it doesn't parse.
+pub fn split(message: &str) -> Option<Vec<(String, bool)>> {
+    let mut p = Parser { s: message.chars().collect(), i: 0, texts: Vec::new(), pounds: Vec::new() };
+    p.message(0, Parent::None).ok()?;
+    let mut out: Vec<(String, bool)> = Vec::new();
+    let mut push = |mut from: usize, to: usize, syntax: bool| {
+        if syntax {
+            let inside: Vec<usize> = p.pounds.iter().copied().filter(|at| (from..to).contains(at)).collect();
+            for at in inside {
+                if from < at {
+                    out.push((p.s[from..at].iter().collect(), true));
+                }
+                out.push(("#".into(), true));
+                from = at + 1;
+            }
+        }
+        if from < to {
+            out.push((p.s[from..to].iter().collect(), syntax));
+        }
+    };
+    let mut at = 0;
+    for &(from, to) in &p.texts {
+        push(at, from, true);
+        push(from, to, false);
+        at = to;
+    }
+    push(at, p.s.len(), true);
+    Some(out)
 }
 
 // ── Skeletons ────────────────────────────────────────────────────────────────────────────────
@@ -980,6 +1034,14 @@ mod tests {
         assert_eq!(parse("It''s '{x}' l'a"), Ok(vec![Node::Text("It's {x} l'a".into())]));
         let values = json!({"count": 3}).as_object().cloned().unwrap_or_default();
         assert_eq!(format("{count, plural, one {'#'} other {# '#'}}", "en", &values), "3 #");
+    }
+
+    #[test]
+    fn plain_text_is_told_from_syntax() {
+        let parts = super::split("Hi {name}, {n, plural, one {# cat} other {# cats}}!").unwrap_or_default();
+        let shown: Vec<String> = parts.iter().map(|(t, syntax)| if *syntax { format!("[{t}]") } else { t.clone() }).collect();
+        assert_eq!(shown.concat(), "Hi [{name}], [{n, plural, one {][#] cat[} other {][#] cats[}}]!");
+        assert_eq!(super::split("{x"), None);
     }
 
     #[test]

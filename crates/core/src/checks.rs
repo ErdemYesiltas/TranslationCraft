@@ -3,9 +3,14 @@
 //! `<Trans>`'s `<1>…</1>`, and BBCode's `[b]…[/b]` or braces' `{b}…{/b}` where they close), no double
 //! space the source lacks, the same space at either end, and no suffix glued to an interpolation
 //! (`{{city}}'de` breaks when the value changes). The prefixes and suffixes are the project's.
+//!
+//! An ICU project's texts are held to their source's arguments instead (name, type, style and select
+//! keys), must parse, and must give each plural every category its language has.
 
+use crate::icu;
 use crate::markup::paired_tags_of;
 use crate::options::I18nOptions;
+use crate::plurals::categories_of;
 use fancy_regex::{Regex, escape};
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -18,6 +23,10 @@ pub enum Kind {
     Edges,
     Glued,
     Nesting,
+    /// Not ICU MessageFormat; `found` is formatjs's name for why.
+    Syntax,
+    /// Plural categories the language has and a plural lacks: `count: few, many`.
+    Forms,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +75,14 @@ fn all<'t>(re: &Regex, text: &'t str) -> Vec<&'t str> {
 
 fn norm(m: &str) -> String {
     m.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// An argument as ICU writes it: `n:number:percent` → `{n, number, percent}`.
+fn shown_arg(sig: &str) -> String {
+    let mut parts = sig.splitn(3, ':');
+    let name = parts.next().unwrap_or_default();
+    let rest: Vec<&str> = parts.collect();
+    if rest.is_empty() { format!("{{{name}}}") } else { format!("{{{name}, {}}}", rest.join(", ")) }
 }
 
 fn unique<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
@@ -124,6 +141,16 @@ impl Checker {
             let shown = |t: &str| unique(all(&self.variable, t)).join(" ");
             out.push(Problem { kind: Kind::Marks, found: Some(shown(text)), wanted: Some(shown(source)) });
         }
+        self.layout(source, text, &mut out);
+        let in_source: HashSet<&str> = self.glued_names(source).into_iter().collect();
+        if self.glued_names(text).iter().any(|n| !in_source.contains(n)) {
+            out.push(Problem::bare(Kind::Glued));
+        }
+        out
+    }
+
+    /// Tags, double spaces and the spaces at either end.
+    fn layout(&self, source: &str, text: &str, out: &mut Vec<Problem>) {
         let (st, tt) = (self.tags_of(source), self.tags_of(text));
         let sorted = |tags: &[String]| {
             let mut v: Vec<String> = tags.iter().map(|x| norm(x)).collect();
@@ -151,9 +178,39 @@ impl Checker {
         if starts(text) != starts(source) || ends(text) != ends(source) {
             out.push(Problem::bare(Kind::Edges));
         }
-        let in_source: HashSet<&str> = self.glued_names(source).into_iter().collect();
-        if self.glued_names(text).iter().any(|n| !in_source.contains(n)) {
-            out.push(Problem::bare(Kind::Glued));
+    }
+
+    /// An ICU text of `lng` held to its source; with no source (the source language's own), whether it parses.
+    pub fn check_icu(&self, source: &str, text: &str, lng: &str) -> Vec<Problem> {
+        if text.is_empty() {
+            return Vec::new();
+        }
+        let nodes = match icu::parse(text) {
+            Ok(nodes) => nodes,
+            Err(e) => return vec![Problem { kind: Kind::Syntax, found: Some(e.kind.to_string()), wanted: None }],
+        };
+        let Some(wanted) = (!source.is_empty()).then(|| icu::parse(source).ok()).flatten() else { return Vec::new() };
+        let mut out = Vec::new();
+        let (theirs, mine) = (icu::args_of(&wanted), icu::args_of(&nodes));
+        if theirs != mine {
+            let shown = |args: &std::collections::BTreeSet<String>| args.iter().map(|a| shown_arg(a)).collect::<Vec<_>>().join(" ");
+            out.push(Problem { kind: Kind::Marks, found: Some(shown(&mine)), wanted: Some(shown(&theirs)) });
+        }
+        self.layout(source, text, &mut out);
+        let source_plurals = icu::plurals_of(&wanted);
+        let mut lacking = Vec::new();
+        for (name, ordinal, arms) in icu::plurals_of(&nodes) {
+            let only_other = |arms: &[String]| arms.iter().all(|a| a == "other" || a.starts_with('='));
+            if source_plurals.iter().any(|(n, o, a)| *n == name && *o == ordinal && only_other(a)) {
+                continue;
+            }
+            let missing: Vec<&str> = categories_of(lng, ordinal).into_iter().map(|c| c.name()).filter(|c| !arms.iter().any(|a| a == c)).collect();
+            if !missing.is_empty() {
+                lacking.push(format!("{name}: {}", missing.join(", ")));
+            }
+        }
+        if !lacking.is_empty() {
+            out.push(Problem { kind: Kind::Forms, found: Some(lacking.join("; ")), wanted: None });
         }
         out
     }
@@ -214,8 +271,30 @@ impl Checker {
             .collect()
     }
 
-    /// A text cut into plain runs, its marks and its tags.
+    /// A text cut into plain runs, its marks and its tags. An ICU text's marks are its syntax.
     pub fn split_marks(&self, text: &str) -> Vec<(String, Option<Mark>)> {
+        if self.options.icu {
+            let Some(parts) = icu::split(text) else { return vec![(text.to_string(), None)] };
+            let mut out = Vec::new();
+            for (part, syntax) in parts {
+                if syntax {
+                    out.push((part, Some(Mark::Variable)));
+                    continue;
+                }
+                let mut at = 0;
+                for m in TAG.iter().flat_map(|re| re.find_iter(&part)) {
+                    if m.start() > at {
+                        out.push((part[at..m.start()].to_string(), None));
+                    }
+                    out.push((m.as_str().to_string(), Some(Mark::Tag)));
+                    at = m.end();
+                }
+                if at < part.len() {
+                    out.push((part[at..].to_string(), None));
+                }
+            }
+            return out;
+        }
         let paired = paired_tags_of(text, &self.options.interpolation.prefix);
         let tags: HashSet<&str> = paired.iter().map(String::as_str).collect();
         let mut parts = vec![self.variable.as_str().to_string(), r"</?[a-zA-Z0-9][^<>]*>".to_string()];

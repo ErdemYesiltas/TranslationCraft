@@ -8,13 +8,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-fn project(name: &str) -> PathBuf {
+fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("translationcraft-screen-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    for (lng, text) in [
-        ("en", r#"{"hello":"Hello {{name}}","bye":"Bye","paid":"Paid {{amount, currency(EUR)}}"}"#),
-        ("tr", r#"{"hello":"Merhaba","paid":"Ödenen {{amount, currency(EUR)}}"}"#),
-    ] {
+    for (lng, text) in files {
         let folder = dir.join("locales").join(lng);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("common.json"), text).unwrap();
@@ -22,11 +19,25 @@ fn project(name: &str) -> PathBuf {
     dir
 }
 
+fn project(name: &str) -> PathBuf {
+    folder(
+        name,
+        &[
+            ("en", r#"{"hello":"Hello {{name}}","bye":"Bye","paid":"Paid {{amount, currency(EUR)}}"}"#),
+            ("tr", r#"{"hello":"Merhaba","paid":"Ödenen {{amount, currency(EUR)}}"}"#),
+        ],
+    )
+}
+
 fn app(name: &str) -> (Fixture, Rc<RefCell<State>>) {
+    app_at(project(name))
+}
+
+fn app_at(dir: PathBuf) -> (Fixture, Rc<RefCell<State>>) {
     let state = Rc::new(RefCell::new(State::default()));
     state.borrow_mut().ai.keys = Arc::new(Memory::default());
     state.borrow_mut().ai.connect = echo();
-    open(&mut state.borrow_mut(), project(name));
+    open(&mut state.borrow_mut(), dir);
     assert!(state.borrow().doc.is_some());
     let shown = Rc::clone(&state);
     let mut fixture = Fixture::new(move |ui| shell(ui, &mut shown.borrow_mut()));
@@ -218,4 +229,33 @@ fn a_text_typed_while_the_job_ran_comes_unticked() {
     assert_eq!(review.picks.iter().map(|p| p.take).collect::<Vec<_>>(), [false]);
     drop(s);
     assert!(shows(&f, "Changed since; applying replaces it."));
+}
+
+#[test]
+fn texts_that_look_like_icu_are_offered_and_read_as_icu() {
+    let dir = folder(
+        "icu",
+        &[("en", r#"{"cats":"{count, plural, one {# cat} other {# cats}}"}"#), ("ru", r#"{"cats":"{count, plural, one {# кот} other {# кота}}"}"#)],
+    );
+    let (mut f, state) = app_at(dir.clone());
+    let offer = "These texts look like ICU MessageFormat.";
+    assert!(shows(&f, offer));
+    let read = f.by_label("Read as ICU").expect("the read-as-ICU button");
+    f.click(&read).settle();
+    assert!(state.borrow().doc.as_ref().is_some_and(|d| d.project().options.icu));
+    assert!(!shows(&f, offer));
+
+    state.borrow_mut().language = "ru".into();
+    f.settle();
+    let row = f.by_label("cats").expect("the cats row");
+    f.click(&row).settle();
+    assert!(shows(&f, "Plural cases this language has are missing: count: few, many."), "{:?}", f.texts().iter().map(|t| &t.text).collect::<Vec<_>>());
+
+    fire(&mut state.borrow_mut(), AppCommand::Save);
+    let sidecar = std::fs::read_to_string(dir.join("translationcraft.json")).unwrap();
+    assert!(sidecar.contains(r#""icu": true"#), "{sidecar}");
+    fire(&mut state.borrow_mut(), AppCommand::Undo);
+    f.settle();
+    assert!(state.borrow().doc.as_ref().is_some_and(|d| !d.project().options.icu));
+    assert!(shows(&f, offer));
 }
